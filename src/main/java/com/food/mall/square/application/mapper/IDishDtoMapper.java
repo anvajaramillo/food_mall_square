@@ -12,7 +12,6 @@ import org.mapstruct.ReportingPolicy;
         unmappedSourcePolicy = ReportingPolicy.IGNORE)
 public interface IDishDtoMapper {
 
-    // Builds RestaurantModel with only the NIT and CategoryModel with only the name;
     // the use case loads the full objects from the DB
     @Mapping(target = "restaurant.nit", source = "restaurantNit")
     @Mapping(target = "category.name", source = "categoryName")
