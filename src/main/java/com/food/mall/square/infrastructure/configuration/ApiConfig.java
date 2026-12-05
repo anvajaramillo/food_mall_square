@@ -1,9 +1,15 @@
 package com.food.mall.square.infrastructure.configuration;
 
+import com.food.mall.square.domain.api.ICategoryServicePort;
+import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.security.SecurityRoleService;
+import com.food.mall.square.domain.spi.persistence.ICategoryPersistencePort;
+import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
+import com.food.mall.square.domain.usecase.CategoryUseCase;
+import com.food.mall.square.domain.usecase.DishUseCase;
 import com.food.mall.square.domain.usecase.RestaurantUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +22,18 @@ public class ApiConfig {
                                                     IRestaurantPersistencePort restaurantPersistence,
                                                     SecurityRoleService securityRoleService) {
         return new RestaurantUseCase(userClient, restaurantPersistence, securityRoleService);
+    }
+
+    @Bean
+    public IDishServicePort dishUseCase(IDishPersistencePort dishPersistence,
+                                        ICategoryServicePort categoryService,
+                                        IRestaurantServicePort restaurantService) {
+        return new DishUseCase(dishPersistence, categoryService, restaurantService);
+    }
+
+    @Bean
+    public ICategoryServicePort categoryUseCase(ICategoryPersistencePort categoryPersistence) {
+        return new CategoryUseCase(categoryPersistence);
     }
 
     @Bean

@@ -1,0 +1,25 @@
+package com.food.mall.square.application.mapper;
+
+import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.domain.model.DishModel;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.ReportingPolicy;
+
+@Mapper(componentModel = "spring",
+        unmappedTargetPolicy = ReportingPolicy.IGNORE,
+        unmappedSourcePolicy = ReportingPolicy.IGNORE)
+public interface IDishDtoMapper {
+
+    // Builds RestaurantModel with only the NIT and CategoryModel with only the name;
+    // the use case loads the full objects from the DB
+    @Mapping(target = "restaurant.nit", source = "restaurantNit")
+    @Mapping(target = "category.name", source = "categoryName")
+    DishModel toModel(DishRequestDto dish);
+
+    @Mapping(target = "restaurantNit", source = "restaurant.nit")
+    @Mapping(target = "restaurantName", source = "restaurant.name")
+    @Mapping(target = "categoryName", source = "category.name")
+    DishResponseDto toResponse(DishModel dish);
+}

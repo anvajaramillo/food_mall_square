@@ -2,6 +2,8 @@ package com.food.mall.square.infrastructure.exceptionhandler;
 
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
+import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
+import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -42,8 +44,8 @@ public class ControllerAdvisor {
     }
 
     // 404: ownerId does not exist in the users service
-    @ExceptionHandler(InvalidUserException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidUser(InvalidUserException ex) {
+    @ExceptionHandler({RestaurantNotFoundException.class, CategoryNotFoundException.class, InvalidUserException.class})
+    public ResponseEntity<ErrorResponse> resourceNotFound(RuntimeException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
     }
 

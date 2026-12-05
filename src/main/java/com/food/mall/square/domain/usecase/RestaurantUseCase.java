@@ -47,4 +47,9 @@ public class RestaurantUseCase implements IRestaurantServicePort {
         }
     }
 
+    @Override
+    public RestaurantModel getRestaurantByNit(String nit) {
+        return restaurantPersistence.getRestaurantByNit(nit);
+    }
+
 }
