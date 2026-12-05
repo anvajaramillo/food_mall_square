@@ -1,0 +1,39 @@
+package com.food.mall.square.infrastructure.input.rest;
+
+import com.food.mall.square.application.dto.request.RestaurantRequestDto;
+import com.food.mall.square.application.dto.response.RestaurantResponseDto;
+import com.food.mall.square.application.handler.IRestaurantHandler;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.AllArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/restaurants")
+@AllArgsConstructor
+@Tag(name = "Restaurantes", description = "Gestión de restaurantes de la plazoleta")
+public class RestaurantRestController {
+
+    private final IRestaurantHandler restaurantHandler;
+
+    @Operation(summary = "Crear restaurante",
+            description = "Crea un restaurante asociado a un usuario con rol propietario.")
+    @ApiResponse(responseCode = "201", description = "Restaurante creado")
+    @ApiResponse(responseCode = "400", description = "Datos inválidos o el usuario no es propietario")
+    @ApiResponse(responseCode = "404", description = "El propietario no existe")
+    @ApiResponse(responseCode = "409", description = "Ya existe un restaurante con ese NIT")
+    @ApiResponse(responseCode = "503", description = "El servicio de usuarios no está disponible")
+    @PostMapping
+    public ResponseEntity<RestaurantResponseDto> createRestaurant(
+            @Valid @RequestBody RestaurantRequestDto restaurantRequestDto) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(restaurantHandler.createRestaurant(restaurantRequestDto));
+    }
+}

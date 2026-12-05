@@ -1,0 +1,87 @@
+package com.food.mall.square.infrastructure.exceptionhandler;
+
+import com.food.mall.square.domain.exception.InvalidRoleException;
+import com.food.mall.square.domain.exception.InvalidUserException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@Slf4j
+@RestControllerAdvice
+public class ControllerAdvisor {
+
+    private static final String VALIDATION_ERROR_MESSAGE = "La solicitud tiene datos inválidos";
+    private static final String MALFORMED_REQUEST_MESSAGE = "El cuerpo de la solicitud no es válido o tiene un formato incorrecto";
+    private static final String DATA_CONFLICT_MESSAGE = "Ya existe un registro con esos datos";
+    private static final String USERS_SERVICE_UNAVAILABLE_MESSAGE = "El servicio de usuarios no está disponible";
+    private static final String INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado";
+
+    // 400: Jakarta annotations on the DTO failed (@Valid)
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors()
+                .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        return build(HttpStatus.BAD_REQUEST, VALIDATION_ERROR_MESSAGE, errors);
+    }
+
+    // 400: malformed JSON or wrong type (e.g. ownerId = "abc")
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleMalformedRequest(HttpMessageNotReadableException ex) {
+        return build(HttpStatus.BAD_REQUEST, MALFORMED_REQUEST_MESSAGE, Map.of());
+    }
+
+    // 404: ownerId does not exist in the users service
+    @ExceptionHandler(InvalidUserException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidUser(InvalidUserException ex) {
+        return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
+    }
+
+    // 400: user exists but does not have the owner role
+    @ExceptionHandler(InvalidRoleException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidRole(InvalidRoleException ex) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
+    }
+
+    // 409: UNIQUE constraint violation (e.g. duplicate NIT)
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        return build(HttpStatus.CONFLICT, DATA_CONFLICT_MESSAGE, Map.of());
+    }
+
+    // 503: users service is down, unreachable or timed out
+    @ExceptionHandler(WebClientRequestException.class)
+    public ResponseEntity<ErrorResponse> handleUsersUnreachable(WebClientRequestException ex) {
+        log.error("No se pudo conectar con el servicio de usuarios", ex);
+        return build(HttpStatus.SERVICE_UNAVAILABLE, USERS_SERVICE_UNAVAILABLE_MESSAGE, Map.of());
+    }
+
+    // 503: users service returned an error other than 404 (404 is handled in the adapter)
+    @ExceptionHandler(WebClientResponseException.class)
+    public ResponseEntity<ErrorResponse> handleUsersError(WebClientResponseException ex) {
+        log.error("El servicio de usuarios respondió {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+        return build(HttpStatus.SERVICE_UNAVAILABLE, USERS_SERVICE_UNAVAILABLE_MESSAGE, Map.of());
+    }
+
+    // 500: anything else, without exposing internal details to the client
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
+        log.error("Error no controlado", ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, Map.of());
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, Map<String, String> errors) {
+        return ResponseEntity.status(status)
+                .body(ErrorResponse.of(status.value(), message, errors));
+    }
+}
