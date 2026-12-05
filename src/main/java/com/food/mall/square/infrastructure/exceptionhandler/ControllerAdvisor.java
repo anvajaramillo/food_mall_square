@@ -3,6 +3,7 @@ package com.food.mall.square.infrastructure.exceptionhandler;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
+import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -12,6 +13,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -27,6 +29,7 @@ public class ControllerAdvisor {
     private static final String DATA_CONFLICT_MESSAGE = "Ya existe un registro con esos datos";
     private static final String USERS_SERVICE_UNAVAILABLE_MESSAGE = "El servicio de usuarios no está disponible";
     private static final String INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado";
+    private static final String INVALID_PARAMETER_MESSAGE = "El parámetro '%s' no tiene un formato válido";
 
     // 400: Jakarta annotations on the DTO failed (@Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -43,8 +46,17 @@ public class ControllerAdvisor {
         return build(HttpStatus.BAD_REQUEST, MALFORMED_REQUEST_MESSAGE, Map.of());
     }
 
+    // 400: path variable or query param with wrong type (e.g. /dishes/abc)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return build(HttpStatus.BAD_REQUEST, INVALID_PARAMETER_MESSAGE.formatted(ex.getName()), Map.of());
+    }
+
     // 404: ownerId does not exist in the users service
-    @ExceptionHandler({RestaurantNotFoundException.class, CategoryNotFoundException.class, InvalidUserException.class})
+    @ExceptionHandler({RestaurantNotFoundException.class,
+            CategoryNotFoundException.class,
+            InvalidUserException.class,
+            DishNotFoundException.class})
     public ResponseEntity<ErrorResponse> resourceNotFound(RuntimeException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
     }

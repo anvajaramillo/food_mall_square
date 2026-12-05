@@ -31,4 +31,21 @@ public class DishUseCase implements IDishServicePort {
         dishModel.setActive(true);
         return dishPersistence.createDish(dishModel);
     }
+
+    @Override
+    public DishModel updateDish(Long id, DishModel dishChanges) {
+        DishModel currentDish = dishPersistence.getDishById(id);
+        applyChanges(currentDish, dishChanges);
+        return dishPersistence.updateDish(currentDish);
+    }
+
+    // Only price and description can be modified; null means "keep current value"
+    private void applyChanges(DishModel currentDish, DishModel dishChanges) {
+        if (dishChanges.getPrice() != null) {
+            currentDish.setPrice(dishChanges.getPrice());
+        }
+        if (dishChanges.getDescription() != null) {
+            currentDish.setDescription(dishChanges.getDescription());
+        }
+    }
 }

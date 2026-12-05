@@ -1,6 +1,7 @@
 package com.food.mall.square.application.mapper;
 
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.domain.model.DishModel;
 import org.mapstruct.Mapper;
@@ -21,4 +22,6 @@ public interface IDishDtoMapper {
     @Mapping(target = "restaurantName", source = "restaurant.name")
     @Mapping(target = "categoryName", source = "category.name")
     DishResponseDto toResponse(DishModel dish);
+
+    DishModel toModel(DishUpdateRequestDto dish);
 }

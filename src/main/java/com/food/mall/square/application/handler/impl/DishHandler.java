@@ -1,6 +1,7 @@
 package com.food.mall.square.application.handler.impl;
 
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
 import com.food.mall.square.application.mapper.IDishDtoMapper;
@@ -20,5 +21,11 @@ public class DishHandler implements IDishHandler {
     public DishResponseDto createDish(DishRequestDto dish) {
         DishModel dishModel = dishService.createDish(dishDtoMapper.toModel(dish));
         return dishDtoMapper.toResponse(dishModel);
+    }
+
+    @Override
+    public DishResponseDto updateDish(Long id, DishUpdateRequestDto dish) {
+        DishModel updatedDish = dishService.updateDish(id, dishDtoMapper.toModel(dish));
+        return dishDtoMapper.toResponse(updatedDish);
     }
 }
