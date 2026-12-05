@@ -46,6 +46,10 @@ class RestaurantRestControllerTest {
     private static final String INVALID_USER_MESSAGE = "el propietario id no es valido o no existe";
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
 
+    // Immutable fixtures (String and record) shared by every test
+    private static final String VALID_REQUEST_JSON = RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson();
+    private static final RestaurantResponseDto DEFAULT_RESPONSE = RestaurantResponseDtoTestBuilder.aRestaurantResponse().build();
+
     @Autowired
     private MockMvc mockMvc;
     @MockitoBean
@@ -53,18 +57,17 @@ class RestaurantRestControllerTest {
 
     @Test
     void createRestaurantShouldReturnCreated() throws Exception {
-        RestaurantResponseDto response = RestaurantResponseDtoTestBuilder.aRestaurantResponse().build();
-        when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class))).thenReturn(response);
+        when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class))).thenReturn(DEFAULT_RESPONSE);
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(response.id()))
-                .andExpect(jsonPath("$.name").value(response.name()))
-                .andExpect(jsonPath("$.nit").value(response.nit()))
-                .andExpect(jsonPath("$.address").value(response.address()))
-                .andExpect(jsonPath("$.phoneNumber").value(response.phoneNumber()))
-                .andExpect(jsonPath("$.urlLogo").value(response.urlLogo()))
-                .andExpect(jsonPath("$.ownerId").value(response.ownerId()));
+                .andExpect(jsonPath("$.id").value(DEFAULT_RESPONSE.id()))
+                .andExpect(jsonPath("$.name").value(DEFAULT_RESPONSE.name()))
+                .andExpect(jsonPath("$.nit").value(DEFAULT_RESPONSE.nit()))
+                .andExpect(jsonPath("$.address").value(DEFAULT_RESPONSE.address()))
+                .andExpect(jsonPath("$.phoneNumber").value(DEFAULT_RESPONSE.phoneNumber()))
+                .andExpect(jsonPath("$.urlLogo").value(DEFAULT_RESPONSE.urlLogo()))
+                .andExpect(jsonPath("$.ownerId").value(DEFAULT_RESPONSE.ownerId()));
 
         verify(restaurantHandler).createRestaurant(any(RestaurantRequestDto.class));
     }
@@ -140,8 +143,7 @@ class RestaurantRestControllerTest {
 
     @Test
     void createRestaurantShouldReturnBadRequestWhenBodyIsMalformed() throws Exception {
-        String body = RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson()
-                .replace("\"ownerId\": 2", "\"ownerId\": \"abc\"");
+        String body = VALID_REQUEST_JSON.replace("\"ownerId\": 2", "\"ownerId\": \"abc\"");
 
         performCreateRestaurant(body)
                 .andExpect(status().isBadRequest())
@@ -155,7 +157,7 @@ class RestaurantRestControllerTest {
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class)))
                 .thenThrow(new InvalidUserException(INVALID_USER_MESSAGE));
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value(INVALID_USER_MESSAGE));
@@ -166,7 +168,7 @@ class RestaurantRestControllerTest {
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class)))
                 .thenThrow(new InvalidRoleException(INVALID_ROLE_MESSAGE));
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(INVALID_ROLE_MESSAGE));
     }
@@ -176,7 +178,7 @@ class RestaurantRestControllerTest {
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate nit"));
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(DATA_CONFLICT_MESSAGE));
     }
@@ -188,7 +190,7 @@ class RestaurantRestControllerTest {
                 URI.create("http://localhost:8081/api/v1/users/2"), new HttpHeaders());
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class))).thenThrow(unreachable);
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").value(USERS_SERVICE_UNAVAILABLE_MESSAGE));
     }
@@ -200,7 +202,7 @@ class RestaurantRestControllerTest {
                 new HttpHeaders(), new byte[0], StandardCharsets.UTF_8, null);
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class))).thenThrow(serverError);
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").value(USERS_SERVICE_UNAVAILABLE_MESSAGE));
     }
@@ -210,7 +212,7 @@ class RestaurantRestControllerTest {
         when(restaurantHandler.createRestaurant(any(RestaurantRequestDto.class)))
                 .thenThrow(new IllegalStateException("unexpected"));
 
-        performCreateRestaurant(RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson())
+        performCreateRestaurant(VALID_REQUEST_JSON)
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }

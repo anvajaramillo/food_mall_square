@@ -50,13 +50,9 @@ class RestaurantUseCaseTest {
     @InjectMocks
     private RestaurantUseCase restaurantUseCase;
 
-    private final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant()
-            .withOwnerId(OWNER_ID)
-            .build();
-    private final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant()
-            .withId(GENERATED_ID)
-            .withOwnerId(OWNER_ID)
-            .build();
+    // Builder defaults already use id = GENERATED_ID and ownerId = OWNER_ID
+    private final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant().build();
+    private final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant().build();
 
     @Test
     void createRestaurantShouldPersistWhenOwnerIsValid() {
@@ -115,12 +111,11 @@ class RestaurantUseCaseTest {
 
     @Test
     void getRestaurantByNitShouldDelegateToPersistence() {
-        RestaurantModel restaurant = RestaurantModelTestBuilder.aRestaurant().build();
-        when(restaurantPersistence.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
+        when(restaurantPersistence.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(createdRestaurant);
 
         RestaurantModel result = restaurantUseCase.getRestaurantByNit(RESTAURANT_NIT);
 
-        assertSame(restaurant, result);
+        assertSame(createdRestaurant, result);
         verify(restaurantPersistence).getRestaurantByNit(RESTAURANT_NIT);
         verifyNoInteractions(userClient);
     }

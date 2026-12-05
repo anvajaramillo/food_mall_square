@@ -28,7 +28,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class RestaurantHandlerTest {
 
-    private static final Long GENERATED_ID = 1L;
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
 
     @Mock
@@ -38,14 +37,11 @@ class RestaurantHandlerTest {
     @InjectMocks
     private RestaurantHandler restaurantHandler;
 
+    // Static is safe here: the handler only passes these objects through, it never mutates them
     private static final RestaurantRequestDto request = RestaurantRequestDtoTestBuilder.aRestaurantRequest().build();
     private static final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant().build();
-    private static final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant()
-            .withId(GENERATED_ID)
-            .build();
-    private static final RestaurantResponseDto response = RestaurantResponseDtoTestBuilder.aRestaurantResponse()
-            .withId(GENERATED_ID)
-            .build();
+    private static final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant().build();
+    private static final RestaurantResponseDto response = RestaurantResponseDtoTestBuilder.aRestaurantResponse().build();
 
     @Test
     void createRestaurantShouldMapRequestCallServiceAndReturnResponse() {

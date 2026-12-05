@@ -2,7 +2,9 @@ package com.food.mall.square.application.handler;
 
 import com.food.mall.square.application.dto.builder.DishRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.DishResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.DishUpdateRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.impl.DishHandler;
 import com.food.mall.square.application.mapper.IDishDtoMapper;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DishHandlerTest {
 
+    private static final Long DISH_ID = 1L;
+
     @Mock
     private IDishServicePort dishService;
     @Mock
@@ -34,36 +38,68 @@ class DishHandlerTest {
     @InjectMocks
     private DishHandler dishHandler;
 
-    private static final DishRequestDto request = DishRequestDtoTestBuilder.aDishRequest().build();
-    private static final DishModel dishToCreate = DishModelTestBuilder.aNewDish().build();
-    private static final DishModel createdDish = DishModelTestBuilder.aDish().build();
+    private static final DishRequestDto createRequest = DishRequestDtoTestBuilder.aDishRequest().build();
+    private static final DishUpdateRequestDto updateRequest = DishUpdateRequestDtoTestBuilder.aDishUpdateRequest().build();
+    private static final DishModel mappedDish = DishModelTestBuilder.aNewDish().build();
+    private static final DishModel resultDish = DishModelTestBuilder.aDish().build();
     private static final DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse().build();
 
     @Test
     void createDishShouldMapRequestCallServiceAndReturnResponse() {
-        when(dishDtoMapper.toModel(request)).thenReturn(dishToCreate);
-        when(dishService.createDish(dishToCreate)).thenReturn(createdDish);
-        when(dishDtoMapper.toResponse(createdDish)).thenReturn(response);
+        when(dishDtoMapper.toModel(createRequest)).thenReturn(mappedDish);
+        when(dishService.createDish(mappedDish)).thenReturn(resultDish);
+        when(dishDtoMapper.toResponse(resultDish)).thenReturn(response);
 
-        DishResponseDto result = dishHandler.createDish(request);
+        DishResponseDto result = dishHandler.createDish(createRequest);
 
         assertSame(response, result);
 
         // Verifies the flow: request -> model -> service -> response
         InOrder order = inOrder(dishDtoMapper, dishService);
-        order.verify(dishDtoMapper).toModel(request);
-        order.verify(dishService).createDish(dishToCreate);
-        order.verify(dishDtoMapper).toResponse(createdDish);
+        order.verify(dishDtoMapper).toModel(createRequest);
+        order.verify(dishService).createDish(mappedDish);
+        order.verify(dishDtoMapper).toResponse(resultDish);
     }
 
     @Test
     void createDishShouldPropagateExceptionAndNotMapResponse() {
         RuntimeException notFound = new RuntimeException("restaurant not found");
-        when(dishDtoMapper.toModel(request)).thenReturn(dishToCreate);
-        when(dishService.createDish(dishToCreate)).thenThrow(notFound);
+        when(dishDtoMapper.toModel(createRequest)).thenReturn(mappedDish);
+        when(dishService.createDish(mappedDish)).thenThrow(notFound);
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
-                () -> dishHandler.createDish(request));
+                () -> dishHandler.createDish(createRequest));
+
+        assertSame(notFound, thrown);
+        verify(dishDtoMapper, never()).toResponse(any());
+    }
+
+    @Test
+    void updateDishShouldMapRequestCallServiceWithIdAndReturnResponse() {
+        when(dishDtoMapper.toModel(updateRequest)).thenReturn(mappedDish);
+        when(dishService.updateDish(DISH_ID, mappedDish)).thenReturn(resultDish);
+        when(dishDtoMapper.toResponse(resultDish)).thenReturn(response);
+
+        DishResponseDto result = dishHandler.updateDish(DISH_ID, updateRequest);
+
+        assertSame(response, result);
+
+        // Verifies the flow: update request -> partial model -> service(id) -> response
+        InOrder order = inOrder(dishDtoMapper, dishService);
+        order.verify(dishDtoMapper).toModel(updateRequest);
+        order.verify(dishService).updateDish(DISH_ID, mappedDish);
+        order.verify(dishDtoMapper).toResponse(resultDish);
+        verify(dishService, never()).createDish(any());
+    }
+
+    @Test
+    void updateDishShouldPropagateExceptionAndNotMapResponse() {
+        RuntimeException notFound = new RuntimeException("dish not found");
+        when(dishDtoMapper.toModel(updateRequest)).thenReturn(mappedDish);
+        when(dishService.updateDish(DISH_ID, mappedDish)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> dishHandler.updateDish(DISH_ID, updateRequest));
 
         assertSame(notFound, thrown);
         verify(dishDtoMapper, never()).toResponse(any());

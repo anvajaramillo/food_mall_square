@@ -2,10 +2,13 @@ package com.food.mall.square.infrastructure.input.rest;
 
 import com.food.mall.square.application.dto.builder.DishRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.DishResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.DishUpdateRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
+import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,9 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,6 +44,18 @@ class DishRestControllerTest {
     private static final String RESTAURANT_NOT_FOUND_MESSAGE = "Resturante no existe";
     private static final String CATEGORY_NOT_FOUND_MESSAGE = "Categoría no existe o no es válida";
 
+    private static final String UPDATE_DISH_URL = "/api/v1/dishes/{id}";
+    private static final Long DISH_ID = 1L;
+    private static final Long NON_EXISTENT_DISH_ID = 999L;
+    private static final String DISH_NOT_FOUND_MESSAGE = "El plato no existe";
+    private static final String EMPTY_DESCRIPTION_MESSAGE = "La descripción no puede estar vacía";
+    private static final String NO_FIELDS_MESSAGE = "Debe enviar al menos el precio o la descripción";
+    private static final String INVALID_ID_MESSAGE = "El parámetro 'id' no tiene un formato válido";
+
+    private static final String VALID_CREATE_JSON = DishRequestDtoTestBuilder.aDishRequest().toJson();
+    private static final String VALID_UPDATE_JSON = DishUpdateRequestDtoTestBuilder.aDishUpdateRequest().toJson();
+    private static final DishResponseDto DEFAULT_RESPONSE = DishResponseDtoTestBuilder.aDishResponse().build();
+
     @Autowired
     private MockMvc mockMvc;
     @MockitoBean
@@ -45,20 +63,19 @@ class DishRestControllerTest {
 
     @Test
     void createDishShouldReturnCreated() throws Exception {
-        DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse().build();
-        when(dishHandler.createDish(any(DishRequestDto.class))).thenReturn(response);
+        when(dishHandler.createDish(any(DishRequestDto.class))).thenReturn(DEFAULT_RESPONSE);
 
-        performCreateDish(DishRequestDtoTestBuilder.aDishRequest().toJson())
+        performCreateDish(VALID_CREATE_JSON)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(response.id()))
-                .andExpect(jsonPath("$.name").value(response.name()))
-                .andExpect(jsonPath("$.description").value(response.description()))
-                .andExpect(jsonPath("$.price").value(response.price()))
-                .andExpect(jsonPath("$.urlImage").value(response.urlImage()))
+                .andExpect(jsonPath("$.id").value(DEFAULT_RESPONSE.id()))
+                .andExpect(jsonPath("$.name").value(DEFAULT_RESPONSE.name()))
+                .andExpect(jsonPath("$.description").value(DEFAULT_RESPONSE.description()))
+                .andExpect(jsonPath("$.price").value(DEFAULT_RESPONSE.price()))
+                .andExpect(jsonPath("$.urlImage").value(DEFAULT_RESPONSE.urlImage()))
                 .andExpect(jsonPath("$.active").value(true))
-                .andExpect(jsonPath("$.categoryName").value(response.categoryName()))
-                .andExpect(jsonPath("$.restaurantNit").value(response.restaurantNit()))
-                .andExpect(jsonPath("$.restaurantName").value(response.restaurantName()));
+                .andExpect(jsonPath("$.categoryName").value(DEFAULT_RESPONSE.categoryName()))
+                .andExpect(jsonPath("$.restaurantNit").value(DEFAULT_RESPONSE.restaurantNit()))
+                .andExpect(jsonPath("$.restaurantName").value(DEFAULT_RESPONSE.restaurantName()));
 
         verify(dishHandler).createDish(any(DishRequestDto.class));
     }
@@ -78,8 +95,7 @@ class DishRestControllerTest {
 
     @Test
     void createDishShouldReturnBadRequestWhenPriceHasDecimals() throws Exception {
-        String body = DishRequestDtoTestBuilder.aDishRequest().toJson()
-                .replace("\"price\": 32000", "\"price\": 32000.5");
+        String body = VALID_CREATE_JSON.replace("\"price\": 32000", "\"price\": 32000.5");
 
         performCreateDish(body)
                 .andExpect(status().isBadRequest())
@@ -128,7 +144,7 @@ class DishRestControllerTest {
         when(dishHandler.createDish(any(DishRequestDto.class)))
                 .thenThrow(new RestaurantNotFoundException(RESTAURANT_NOT_FOUND_MESSAGE));
 
-        performCreateDish(DishRequestDtoTestBuilder.aDishRequest().toJson())
+        performCreateDish(VALID_CREATE_JSON)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value(RESTAURANT_NOT_FOUND_MESSAGE));
@@ -139,7 +155,7 @@ class DishRestControllerTest {
         when(dishHandler.createDish(any(DishRequestDto.class)))
                 .thenThrow(new CategoryNotFoundException(CATEGORY_NOT_FOUND_MESSAGE));
 
-        performCreateDish(DishRequestDtoTestBuilder.aDishRequest().toJson())
+        performCreateDish(VALID_CREATE_JSON)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value(CATEGORY_NOT_FOUND_MESSAGE));
     }
@@ -149,13 +165,131 @@ class DishRestControllerTest {
         when(dishHandler.createDish(any(DishRequestDto.class)))
                 .thenThrow(new IllegalStateException("unexpected"));
 
-        performCreateDish(DishRequestDtoTestBuilder.aDishRequest().toJson())
+        performCreateDish(VALID_CREATE_JSON)
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
     private ResultActions performCreateDish(String body) throws Exception {
         return mockMvc.perform(post(CREATE_DISH_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    @Test
+    void updateDishShouldReturnOkWhenBothFieldsAreSent() throws Exception {
+        // Specific response with the updated values, different from DEFAULT_RESPONSE
+        DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse()
+                .withPrice(DishUpdateRequestDtoTestBuilder.NEW_PRICE)
+                .withDescription(DishUpdateRequestDtoTestBuilder.NEW_DESCRIPTION)
+                .build();
+        when(dishHandler.updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class))).thenReturn(response);
+
+        performUpdateDish(DISH_ID, VALID_UPDATE_JSON)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(response.id()))
+                .andExpect(jsonPath("$.price").value(response.price()))
+                .andExpect(jsonPath("$.description").value(response.description()));
+
+        verify(dishHandler).updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class));
+    }
+
+    @Test
+    void updateDishShouldReturnOkWhenOnlyPriceIsSent() throws Exception {
+        when(dishHandler.updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class))).thenReturn(DEFAULT_RESPONSE);
+
+        performUpdateDish(DISH_ID, DishUpdateRequestDtoTestBuilder.aPriceUpdateRequest().toJson())
+                .andExpect(status().isOk());
+
+        verify(dishHandler).updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class));
+    }
+
+    @Test
+    void updateDishShouldReturnOkWhenOnlyDescriptionIsSent() throws Exception {
+        when(dishHandler.updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class))).thenReturn(DEFAULT_RESPONSE);
+
+        performUpdateDish(DISH_ID, DishUpdateRequestDtoTestBuilder.aDescriptionUpdateRequest().toJson())
+                .andExpect(status().isOk());
+
+        verify(dishHandler).updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class));
+    }
+
+    @Test
+    void updateDishShouldReturnBadRequestWhenNoFieldIsSent() throws Exception {
+        performUpdateDish(DISH_ID, DishUpdateRequestDtoTestBuilder.anEmptyUpdateRequest().toJson())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors.anyFieldPresent").value(NO_FIELDS_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @Test
+    void updateDishShouldReturnBadRequestWhenBothFieldsAreExplicitNull() throws Exception {
+        performUpdateDish(DISH_ID, "{\"price\": null, \"description\": null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.anyFieldPresent").value(NO_FIELDS_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void updateDishShouldReturnBadRequestWhenDescriptionIsBlank(String description) throws Exception {
+        String body = DishUpdateRequestDtoTestBuilder.aDescriptionUpdateRequest()
+                .withDescription(description)
+                .toJson();
+
+        performUpdateDish(DISH_ID, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.description").value(EMPTY_DESCRIPTION_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, -5000})
+    void updateDishShouldReturnBadRequestWhenPriceIsNotPositive(int price) throws Exception {
+        String body = DishUpdateRequestDtoTestBuilder.aPriceUpdateRequest().withPrice(price).toJson();
+
+        performUpdateDish(DISH_ID, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.price").value(PRICE_POSITIVE_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @Test
+    void updateDishShouldReturnBadRequestWhenPriceHasDecimals() throws Exception {
+        performUpdateDish(DISH_ID, "{\"price\": 35000.5}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MALFORMED_REQUEST_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @Test
+    void updateDishShouldReturnBadRequestWhenIdIsNotNumeric() throws Exception {
+        performUpdateDish("abc", VALID_UPDATE_JSON)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_ID_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @Test
+    void updateDishShouldReturnNotFoundWhenDishDoesNotExist() throws Exception {
+        when(dishHandler.updateDish(eq(NON_EXISTENT_DISH_ID), any(DishUpdateRequestDto.class)))
+                .thenThrow(new DishNotFoundException(DISH_NOT_FOUND_MESSAGE));
+
+        performUpdateDish(NON_EXISTENT_DISH_ID, VALID_UPDATE_JSON)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(DISH_NOT_FOUND_MESSAGE));
+    }
+
+    private ResultActions performUpdateDish(Object id, String body) throws Exception {
+        return mockMvc.perform(patch(UPDATE_DISH_URL, id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
     }
