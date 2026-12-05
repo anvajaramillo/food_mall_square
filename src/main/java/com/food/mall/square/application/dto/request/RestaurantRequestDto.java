@@ -12,7 +12,7 @@ public record RestaurantRequestDto(
 
         @Schema(example = "Sabor Paisa 2")
         @NotBlank(message = "El nombre es obligatorio")
-        @Pattern(regexp = "^.*[^\\d\\s].*$", message = "El nombre no puede contener solo números")
+        @Pattern(regexp = "^[\\d\\s]*+[^\\d\\s].*+$", message = "El nombre no puede contener solo números")
         String name,
 
         @Schema(example = "900123456")
