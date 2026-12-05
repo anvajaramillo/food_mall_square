@@ -1,6 +1,5 @@
-package com.food.mall.square.domain.model.builder;
+package com.food.mall.square.domain.model;
 
-import com.food.mall.square.domain.model.Role;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;

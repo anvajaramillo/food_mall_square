@@ -17,6 +17,10 @@ spring:
     password: ${DB_PASSWORD:food_mall_password}
     driver-class-name: org.postgresql.Driver
 
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
   jpa:
     hibernate:
       ddl-auto: validate

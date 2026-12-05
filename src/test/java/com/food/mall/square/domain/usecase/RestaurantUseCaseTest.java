@@ -39,6 +39,7 @@ class RestaurantUseCaseTest {
     private static final Long GENERATED_ID = 1L;
     private static final String INVALID_USER_MESSAGE = "el propietario id no es valido o no existe";
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
+    private static final String RESTAURANT_NIT = "900123456";
 
     @Mock
     private IUserWebClientPort userClient;
@@ -49,10 +50,10 @@ class RestaurantUseCaseTest {
     @InjectMocks
     private RestaurantUseCase restaurantUseCase;
 
-    private static final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant()
+    private final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant()
             .withOwnerId(OWNER_ID)
             .build();
-    private static final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant()
+    private final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant()
             .withId(GENERATED_ID)
             .withOwnerId(OWNER_ID)
             .build();
@@ -110,5 +111,29 @@ class RestaurantUseCaseTest {
 
         assertSame(usersServiceError, thrown);
         verifyNoInteractions(restaurantPersistence);
+    }
+
+    @Test
+    void getRestaurantByNitShouldDelegateToPersistence() {
+        RestaurantModel restaurant = RestaurantModelTestBuilder.aRestaurant().build();
+        when(restaurantPersistence.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
+
+        RestaurantModel result = restaurantUseCase.getRestaurantByNit(RESTAURANT_NIT);
+
+        assertSame(restaurant, result);
+        verify(restaurantPersistence).getRestaurantByNit(RESTAURANT_NIT);
+        verifyNoInteractions(userClient);
+    }
+
+    @Test
+    void getRestaurantByNitShouldPropagateExceptionWhenRestaurantDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("restaurant not found");
+        when(restaurantPersistence.getRestaurantByNit(RESTAURANT_NIT)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> restaurantUseCase.getRestaurantByNit(RESTAURANT_NIT));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(userClient);
     }
 }

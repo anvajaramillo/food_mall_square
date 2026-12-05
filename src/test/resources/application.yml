@@ -9,6 +9,9 @@ spring:
       ddl-auto: create-drop
     show-sql: false
     open-in-view: false
+  jackson:
+    deserialization:
+      accept-float-as-int: false
 
 clients:
   users:

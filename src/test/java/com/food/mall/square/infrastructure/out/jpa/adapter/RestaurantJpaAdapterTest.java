@@ -4,6 +4,7 @@ import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.RestaurantEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.builder.RestaurantEntityTestBuilder;
+import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.mapper.IRestaurantMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IRestaurantRepository;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -28,6 +31,10 @@ class RestaurantJpaAdapterTest {
 
     private static final Long GENERATED_ID = 1L;
     private static final String DUPLICATE_NIT_MESSAGE = "duplicate key value violates unique constraint on nit";
+
+    private static final String RESTAURANT_NIT = "900123456";
+    private static final String NON_EXISTENT_NIT = "111111111";
+    private static final String RESTAURANT_NOT_FOUND_MESSAGE = "Resturante no existe";
 
     @Mock
     private IRestaurantRepository restaurantRepository;
@@ -70,6 +77,28 @@ class RestaurantJpaAdapterTest {
         assertThrows(DataIntegrityViolationException.class,
                 () -> restaurantJpaAdapter.createRestaurant(restaurantToSave));
 
+        verify(restaurantMapper, never()).toModel(any());
+    }
+
+    @Test
+    void getRestaurantByNitShouldReturnMappedModelWhenRestaurantExists() {
+        when(restaurantRepository.findByNit(RESTAURANT_NIT)).thenReturn(Optional.of(savedEntity));
+        when(restaurantMapper.toModel(savedEntity)).thenReturn(savedRestaurant);
+
+        RestaurantModel result = restaurantJpaAdapter.getRestaurantByNit(RESTAURANT_NIT);
+
+        assertSame(savedRestaurant, result);
+        verify(restaurantRepository).findByNit(RESTAURANT_NIT);
+    }
+
+    @Test
+    void getRestaurantByNitShouldThrowRestaurantNotFoundExceptionWhenNitDoesNotExist() {
+        when(restaurantRepository.findByNit(NON_EXISTENT_NIT)).thenReturn(Optional.empty());
+
+        RestaurantNotFoundException exception = assertThrows(RestaurantNotFoundException.class,
+                () -> restaurantJpaAdapter.getRestaurantByNit(NON_EXISTENT_NIT));
+
+        assertEquals(RESTAURANT_NOT_FOUND_MESSAGE, exception.getMessage());
         verify(restaurantMapper, never()).toModel(any());
     }
 }
