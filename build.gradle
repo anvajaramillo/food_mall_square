@@ -37,6 +37,7 @@ dependencies {
     testImplementation "org.springframework.boot:spring-boot-starter-webmvc-test:4.2.0"
     testCompileOnly "org.projectlombok:lombok:1.18.48"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:6.1.3"
+    testRuntimeOnly "com.h2database:h2:2.5.252"
     testAnnotationProcessor "org.projectlombok:lombok:1.18.48"
 }
 
@@ -44,6 +45,48 @@ tasks.named('test') {
     useJUnitPlatform()
 }
 
+jacoco {
+    toolVersion = "0.8.16"
+}
+
+def jacocoExclusions = [
+        '**/SquareApplication*',
+        '**/infrastructure/configuration/**',
+        '**/infrastructure/documentation/**',
+        '**/*MapperImpl*',
+        '**/application/dto/**',
+        '**/infrastructure/out/jpa/entity/**'
+]
+
+def filteredClasses = files(sourceSets.main.output.classesDirs.files.collect {
+    fileTree(dir: it, exclude: jacocoExclusions)
+})
+
+jacocoTestReport {
+    dependsOn test
+    classDirectories.setFrom(filteredClasses)
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    classDirectories.setFrom(filteredClasses)
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
 test {
     finalizedBy jacocoTestReport
 }
+
+check.dependsOn jacocoTestCoverageVerification

@@ -26,7 +26,5 @@ public class UserHttpClientAdapter implements IUserWebClientPort {
         } catch (WebClientResponseException.NotFound ex) {
             return Optional.empty();
         }
-
-
     }
 }
