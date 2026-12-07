@@ -27,9 +27,12 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtAuthenticationConverter jwtAuthenticationConverter,
-                                                   SecurityErrorHandler securityErrorHandler) throws Exception {
+                                                   SecurityErrorHandler securityErrorHandler) {
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                // CSRF protects cookie-based sessions; this API is stateless and authenticates
+                // with a bearer token in the Authorization header, which browsers never send automatically
+                // stateless REST API with bearer tokens: no session, no CSRF
+                .csrf(AbstractHttpConfigurer::disable) // NOSONAR: stateless JWT API without cookies
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_DOCS).permitAll()

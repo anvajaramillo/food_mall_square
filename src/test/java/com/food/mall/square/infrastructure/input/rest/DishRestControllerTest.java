@@ -24,7 +24,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -76,13 +75,8 @@ class DishRestControllerTest {
     private static final String NOT_RESTAURANT_OWNER_MESSAGE = "No eres el propietario de este restaurante";
 
     // Token values: the JwtDecoder is mocked, so the text itself is never verified
-    private static final String VALID_TOKEN = "valid.jwt.token";
     private static final String INVALID_TOKEN = "invalid.jwt.token";
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String ROLE_CLAIM = "role";
-    private static final String ALGORITHM_HEADER = "alg";
-    private static final String HS256 = "HS256";
-    private static final String OWNER_ID = "2";
     private static final String TEST_USER = "user";
 
     private static final String VALID_CREATE_JSON = DishRequestDtoTestBuilder.aDishRequest().toJson();
@@ -423,13 +417,5 @@ class DishRestControllerTest {
         return patch(UPDATE_DISH_URL, id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
-    }
-
-    private static Jwt aJwtWithRole(String role) {
-        return Jwt.withTokenValue(VALID_TOKEN)
-                .header(ALGORITHM_HEADER, HS256)
-                .subject(OWNER_ID)
-                .claim(ROLE_CLAIM, role)
-                .build();
     }
 }
