@@ -2,6 +2,7 @@ package com.food.mall.square.infrastructure.exceptionhandler;
 
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
+import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
@@ -10,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -30,6 +32,7 @@ public class ControllerAdvisor {
     private static final String USERS_SERVICE_UNAVAILABLE_MESSAGE = "El servicio de usuarios no está disponible";
     private static final String INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado";
     private static final String INVALID_PARAMETER_MESSAGE = "El parámetro '%s' no tiene un formato válido";
+    private static final String FORBIDDEN_MESSAGE = "No tienes permisos para realizar esta acción";
 
     // 400: Jakarta annotations on the DTO failed (@Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -65,6 +68,18 @@ public class ControllerAdvisor {
     @ExceptionHandler(InvalidRoleException.class)
     public ResponseEntity<ErrorResponse> handleInvalidRole(InvalidRoleException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
+    }
+
+    // 403: @PreAuthorize rejected the role (without this it would fall into the generic 500)
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+        return build(HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE, Map.of());
+    }
+
+    // 403: the owner tries to create or modify a dish of a restaurant that is not theirs
+    @ExceptionHandler(NotRestaurantOwnerException.class)
+    public ResponseEntity<ErrorResponse> handleNotRestaurantOwner(NotRestaurantOwnerException ex) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage(), Map.of());
     }
 
     // 409: UNIQUE constraint violation (e.g. duplicate NIT)

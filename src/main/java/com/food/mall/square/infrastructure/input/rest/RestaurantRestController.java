@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,9 +28,12 @@ public class RestaurantRestController {
             description = "Crea un restaurante asociado a un usuario con rol propietario.")
     @ApiResponse(responseCode = "201", description = "Restaurante creado")
     @ApiResponse(responseCode = "400", description = "Datos inválidos o el usuario no es propietario")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es administrador")
     @ApiResponse(responseCode = "404", description = "El propietario no existe")
     @ApiResponse(responseCode = "409", description = "Ya existe un restaurante con ese NIT")
     @ApiResponse(responseCode = "503", description = "El servicio de usuarios no está disponible")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     @PostMapping
     public ResponseEntity<RestaurantResponseDto> createRestaurant(
             @Valid @RequestBody RestaurantRequestDto restaurantRequestDto) {

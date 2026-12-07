@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,7 +31,10 @@ public class DishRestController {
             description = "Crea un plato activo asociado a un restaurante (por NIT) y a una categoría (por nombre).")
     @ApiResponse(responseCode = "201", description = "Plato creado")
     @ApiResponse(responseCode = "400", description = "Datos inválidos")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es propietario o no es el dueño del restaurante")
     @ApiResponse(responseCode = "404", description = "El restaurante o la categoría no existen")
+    @PreAuthorize("hasRole('OWNER')")
     @PostMapping
     public ResponseEntity<DishResponseDto> createDish(@Valid @RequestBody DishRequestDto dishRequestDto) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -41,7 +45,10 @@ public class DishRestController {
             description = "Actualiza solo el precio y/o la descripción del plato. Los campos que no se envíen no cambian.")
     @ApiResponse(responseCode = "200", description = "Plato actualizado")
     @ApiResponse(responseCode = "400", description = "Datos inválidos, id con formato incorrecto o no se envió ningún campo")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es propietario o no es el dueño del restaurante")
     @ApiResponse(responseCode = "404", description = "El plato no existe")
+    @PreAuthorize("hasRole('OWNER')")
     @PatchMapping("/{id}")
     public ResponseEntity<DishResponseDto> updateDish(@PathVariable Long id,
                                                       @Valid @RequestBody DishUpdateRequestDto dishUpdateRequestDto) {
