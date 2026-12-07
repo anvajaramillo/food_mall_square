@@ -2,6 +2,7 @@ package com.food.mall.square.domain.usecase;
 
 import com.food.mall.square.domain.api.ICategoryServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
+import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.model.CategoryModel;
 import com.food.mall.square.domain.model.DishModel;
 import com.food.mall.square.domain.model.RestaurantModel;
@@ -9,6 +10,7 @@ import com.food.mall.square.domain.model.builder.CategoryModelTestBuilder;
 import com.food.mall.square.domain.model.builder.DishModelTestBuilder;
 import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
+import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -35,6 +37,10 @@ class DishUseCaseTest {
     private static final Long DISH_ID = 1L;
     private static final Integer NEW_PRICE = 35000;
     private static final String NEW_DESCRIPTION = "Bandeja paisa tradicional con plátano maduro";
+    // same owner as RestaurantModelTestBuilder.aRestaurant()
+    private static final Long OWNER_ID = 2L;
+    private static final Long OTHER_OWNER_ID = 99L;
+    private static final String NOT_RESTAURANT_OWNER_MESSAGE = "No eres el propietario de este restaurante";
 
     @Mock
     private IDishPersistencePort dishPersistence;
@@ -42,6 +48,8 @@ class DishUseCaseTest {
     private ICategoryServicePort categoryService;
     @Mock
     private IRestaurantServicePort restaurantService;
+    @Mock
+    private IAuthenticatedUserPort authenticatedUser;
     @InjectMocks
     private DishUseCase dishUseCase;
 
@@ -52,10 +60,13 @@ class DishUseCaseTest {
     private final DishModel newDish = DishModelTestBuilder.aNewDish().build();
     private final DishModel dbDish = DishModelTestBuilder.aDish().build();
 
+    // ---------- Create dish ----------
+
     @Test
     void createDishShouldResolveCategoryAndRestaurantSetActiveAndPersist() {
-        when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
         when(restaurantService.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OWNER_ID);
+        when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
         when(dishPersistence.createDish(any(DishModel.class))).thenReturn(savedDish);
 
         DishModel result = dishUseCase.createDish(newDish);
@@ -73,29 +84,45 @@ class DishUseCaseTest {
     }
 
     @Test
+    void createDishShouldThrowNotRestaurantOwnerWhenUserIsNotTheOwner() {
+        when(restaurantService.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OTHER_OWNER_ID);
+
+        NotRestaurantOwnerException thrown = assertThrows(NotRestaurantOwnerException.class,
+                () -> dishUseCase.createDish(newDish));
+
+        assertEquals(NOT_RESTAURANT_OWNER_MESSAGE, thrown.getMessage());
+        // ownership is checked before looking up the category
+        verifyNoInteractions(categoryService, dishPersistence);
+    }
+
+    @Test
     void createDishShouldNotPersistWhenCategoryDoesNotExist() {
         RuntimeException notFound = new RuntimeException("category not found");
+        when(restaurantService.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OWNER_ID);
         when(categoryService.getCategoryByName(CATEGORY_NAME)).thenThrow(notFound);
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
                 () -> dishUseCase.createDish(newDish));
 
         assertSame(notFound, thrown);
-        verifyNoInteractions(restaurantService, dishPersistence);
+        verifyNoInteractions(dishPersistence);
     }
 
     @Test
     void createDishShouldNotPersistWhenRestaurantDoesNotExist() {
         RuntimeException notFound = new RuntimeException("restaurant not found");
-        when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
         when(restaurantService.getRestaurantByNit(RESTAURANT_NIT)).thenThrow(notFound);
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
                 () -> dishUseCase.createDish(newDish));
 
         assertSame(notFound, thrown);
-        verify(dishPersistence, never()).createDish(any());
+        verifyNoInteractions(authenticatedUser, categoryService, dishPersistence);
     }
+
+    // ---------- Update dish ----------
 
     @Test
     void updateDishShouldPersistDbDishWithOnlyPriceAndDescriptionChanged() {
@@ -104,7 +131,7 @@ class DishUseCaseTest {
                 .withPrice(NEW_PRICE)
                 .withDescription(NEW_DESCRIPTION)
                 .build();
-        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        givenDbDishOwnedByAuthenticatedUser();
 
         dishUseCase.updateDish(DISH_ID, changes);
 
@@ -117,7 +144,7 @@ class DishUseCaseTest {
     void updateDishShouldPersistDbDishWithOnlyPriceChanged() {
         DishModel changes = DishModel.builder().price(NEW_PRICE).build();
         DishModel expected = DishModelTestBuilder.aDish().withPrice(NEW_PRICE).build();
-        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        givenDbDishOwnedByAuthenticatedUser();
 
         dishUseCase.updateDish(DISH_ID, changes);
 
@@ -128,7 +155,7 @@ class DishUseCaseTest {
     void updateDishShouldPersistDbDishWithOnlyDescriptionChanged() {
         DishModel changes = DishModel.builder().description(NEW_DESCRIPTION).build();
         DishModel expected = DishModelTestBuilder.aDish().withDescription(NEW_DESCRIPTION).build();
-        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        givenDbDishOwnedByAuthenticatedUser();
 
         dishUseCase.updateDish(DISH_ID, changes);
 
@@ -151,11 +178,27 @@ class DishUseCaseTest {
                 .withPrice(NEW_PRICE)
                 .withDescription(NEW_DESCRIPTION)
                 .build();
-        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        givenDbDishOwnedByAuthenticatedUser();
 
         dishUseCase.updateDish(DISH_ID, changes);
 
         assertThat(capturePersistedDish()).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void updateDishShouldThrowNotRestaurantOwnerWhenUserIsNotTheOwner() {
+        DishModel changes = DishModel.builder().price(NEW_PRICE).build();
+        DishModel unchanged = DishModelTestBuilder.aDish().build();
+        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OTHER_OWNER_ID);
+
+        NotRestaurantOwnerException thrown = assertThrows(NotRestaurantOwnerException.class,
+                () -> dishUseCase.updateDish(DISH_ID, changes));
+
+        assertEquals(NOT_RESTAURANT_OWNER_MESSAGE, thrown.getMessage());
+        verify(dishPersistence, never()).updateDish(any());
+        // the changes are not applied before checking the owner
+        assertThat(dbDish).usingRecursiveComparison().isEqualTo(unchanged);
     }
 
     @Test
@@ -169,7 +212,14 @@ class DishUseCaseTest {
 
         assertSame(notFound, thrown);
         verify(dishPersistence, never()).updateDish(any());
-        verifyNoInteractions(categoryService, restaurantService);
+        verifyNoInteractions(categoryService, restaurantService, authenticatedUser);
+    }
+
+    // ---------- Helpers ----------
+
+    private void givenDbDishOwnedByAuthenticatedUser() {
+        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OWNER_ID);
     }
 
     // Returns the DishModel the use case sent to persistence.updateDish(...)

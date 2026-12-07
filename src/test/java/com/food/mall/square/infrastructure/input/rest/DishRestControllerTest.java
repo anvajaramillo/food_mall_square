@@ -7,18 +7,31 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
+import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
+import com.food.mall.square.domain.model.Role;
+import com.food.mall.square.infrastructure.configuration.security.SecurityConfig;
+import com.food.mall.square.infrastructure.exceptionhandler.SecurityErrorHandler;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -26,13 +39,19 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(DishRestController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class})
+@WithMockUser(roles = DishRestControllerTest.OWNER)
 class DishRestControllerTest {
+
+    // package-private so they can be used in annotations
+    static final String OWNER = "OWNER";
 
     private static final String CREATE_DISH_URL = "/api/v1/dishes";
 
@@ -52,6 +71,20 @@ class DishRestControllerTest {
     private static final String NO_FIELDS_MESSAGE = "Debe enviar al menos el precio o la descripción";
     private static final String INVALID_ID_MESSAGE = "El parámetro 'id' no tiene un formato válido";
 
+    private static final String UNAUTHORIZED_MESSAGE = "Debes iniciar sesión para acceder a este recurso";
+    private static final String FORBIDDEN_MESSAGE = "No tienes permisos para realizar esta acción";
+    private static final String NOT_RESTAURANT_OWNER_MESSAGE = "No eres el propietario de este restaurante";
+
+    // Token values: the JwtDecoder is mocked, so the text itself is never verified
+    private static final String VALID_TOKEN = "valid.jwt.token";
+    private static final String INVALID_TOKEN = "invalid.jwt.token";
+    private static final String BEARER_PREFIX = "Bearer ";
+    private static final String ROLE_CLAIM = "role";
+    private static final String ALGORITHM_HEADER = "alg";
+    private static final String HS256 = "HS256";
+    private static final String OWNER_ID = "2";
+    private static final String TEST_USER = "user";
+
     private static final String VALID_CREATE_JSON = DishRequestDtoTestBuilder.aDishRequest().toJson();
     private static final String VALID_UPDATE_JSON = DishUpdateRequestDtoTestBuilder.aDishUpdateRequest().toJson();
     private static final DishResponseDto DEFAULT_RESPONSE = DishResponseDtoTestBuilder.aDishResponse().build();
@@ -60,6 +93,92 @@ class DishRestControllerTest {
     private MockMvc mockMvc;
     @MockitoBean
     private IDishHandler dishHandler;
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    // ---------- Security: create dish ----------
+
+    @Test
+    @WithAnonymousUser
+    void createDishShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performCreateDish(VALID_CREATE_JSON)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(dishHandler, never()).createDish(any());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void createDishShouldReturnUnauthorizedWhenTokenIsInvalid() throws Exception {
+        when(jwtDecoder.decode(INVALID_TOKEN)).thenThrow(new BadJwtException("invalid signature"));
+
+        mockMvc.perform(createDishRequest(VALID_CREATE_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, BEARER_PREFIX + INVALID_TOKEN))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(dishHandler, never()).createDish(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = OWNER, mode = EnumSource.Mode.EXCLUDE)
+    void createDishShouldReturnForbiddenWhenUserIsNotOwner(Role role) throws Exception {
+        mockMvc.perform(createDishRequest(VALID_CREATE_JSON)
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(dishHandler, never()).createDish(any());
+    }
+
+    @Test
+    void createDishShouldReturnForbiddenWhenOwnerIsNotOwnerOfTheRestaurant() throws Exception {
+        when(dishHandler.createDish(any(DishRequestDto.class)))
+                .thenThrow(new NotRestaurantOwnerException(NOT_RESTAURANT_OWNER_MESSAGE));
+
+        performCreateDish(VALID_CREATE_JSON)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(NOT_RESTAURANT_OWNER_MESSAGE));
+    }
+
+    // ---------- Security: update dish ----------
+
+    @Test
+    @WithAnonymousUser
+    void updateDishShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performUpdateDish(DISH_ID, VALID_UPDATE_JSON)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = OWNER, mode = EnumSource.Mode.EXCLUDE)
+    void updateDishShouldReturnForbiddenWhenUserIsNotOwner(Role role) throws Exception {
+        mockMvc.perform(updateDishRequest(DISH_ID, VALID_UPDATE_JSON)
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(dishHandler, never()).updateDish(anyLong(), any());
+    }
+
+    @Test
+    void updateDishShouldReturnForbiddenWhenOwnerIsNotOwnerOfTheRestaurant() throws Exception {
+        when(dishHandler.updateDish(eq(DISH_ID), any(DishUpdateRequestDto.class)))
+                .thenThrow(new NotRestaurantOwnerException(NOT_RESTAURANT_OWNER_MESSAGE));
+
+        performUpdateDish(DISH_ID, VALID_UPDATE_JSON)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(NOT_RESTAURANT_OWNER_MESSAGE));
+    }
+
+    // ---------- Create dish ----------
 
     @Test
     void createDishShouldReturnCreated() throws Exception {
@@ -170,11 +289,7 @@ class DishRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
-    private ResultActions performCreateDish(String body) throws Exception {
-        return mockMvc.perform(post(CREATE_DISH_URL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
-    }
+    // ---------- Update dish ----------
 
     @Test
     void updateDishShouldReturnOkWhenBothFieldsAreSent() throws Exception {
@@ -288,9 +403,33 @@ class DishRestControllerTest {
                 .andExpect(jsonPath("$.message").value(DISH_NOT_FOUND_MESSAGE));
     }
 
+    // ---------- Helpers ----------
+
+    private ResultActions performCreateDish(String body) throws Exception {
+        return mockMvc.perform(createDishRequest(body));
+    }
+
     private ResultActions performUpdateDish(Object id, String body) throws Exception {
-        return mockMvc.perform(patch(UPDATE_DISH_URL, id)
+        return mockMvc.perform(updateDishRequest(id, body));
+    }
+
+    private static MockHttpServletRequestBuilder createDishRequest(String body) {
+        return post(CREATE_DISH_URL)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+                .content(body);
+    }
+
+    private static MockHttpServletRequestBuilder updateDishRequest(Object id, String body) {
+        return patch(UPDATE_DISH_URL, id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private static Jwt aJwtWithRole(String role) {
+        return Jwt.withTokenValue(VALID_TOKEN)
+                .header(ALGORITHM_HEADER, HS256)
+                .subject(OWNER_ID)
+                .claim(ROLE_CLAIM, role)
+                .build();
     }
 }

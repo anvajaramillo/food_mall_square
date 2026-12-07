@@ -7,17 +7,29 @@ import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.IRestaurantHandler;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
+import com.food.mall.square.domain.model.Role;
+import com.food.mall.square.infrastructure.configuration.security.SecurityConfig;
+import com.food.mall.square.infrastructure.exceptionhandler.SecurityErrorHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -29,12 +41,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(RestaurantRestController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class})
+@WithMockUser(roles = RestaurantRestControllerTest.ADMINISTRATOR)
 class RestaurantRestControllerTest {
+
+    // package-private so they can be used in annotations
+    static final String ADMINISTRATOR = "ADMINISTRATOR";
 
     private static final String CREATE_RESTAURANT_URL = "/api/v1/restaurants";
 
@@ -45,6 +63,18 @@ class RestaurantRestControllerTest {
     private static final String INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado";
     private static final String INVALID_USER_MESSAGE = "el propietario id no es valido o no existe";
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
+    private static final String UNAUTHORIZED_MESSAGE = "Debes iniciar sesión para acceder a este recurso";
+    private static final String FORBIDDEN_MESSAGE = "No tienes permisos para realizar esta acción";
+
+    // Token values: the JwtDecoder is mocked, so the text itself is never verified
+    private static final String VALID_TOKEN = "valid.jwt.token";
+    private static final String INVALID_TOKEN = "invalid.jwt.token";
+    private static final String BEARER_PREFIX = "Bearer ";
+    private static final String ROLE_CLAIM = "role";
+    private static final String ALGORITHM_HEADER = "alg";
+    private static final String HS256 = "HS256";
+    private static final String ADMIN_ID = "1";
+    private static final String TEST_USER = "user";
 
     // Immutable fixtures (String and record) shared by every test
     private static final String VALID_REQUEST_JSON = RestaurantRequestDtoTestBuilder.aRestaurantRequest().toJson();
@@ -54,6 +84,48 @@ class RestaurantRestControllerTest {
     private MockMvc mockMvc;
     @MockitoBean
     private IRestaurantHandler restaurantHandler;
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    // ---------- Security ----------
+
+    @Test
+    @WithAnonymousUser
+    void createRestaurantShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performCreateRestaurant(VALID_REQUEST_JSON)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(restaurantHandler, never()).createRestaurant(any());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void createRestaurantShouldReturnUnauthorizedWhenTokenIsInvalid() throws Exception {
+        when(jwtDecoder.decode(INVALID_TOKEN)).thenThrow(new BadJwtException("invalid signature"));
+
+        mockMvc.perform(createRestaurantRequest(VALID_REQUEST_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, BEARER_PREFIX + INVALID_TOKEN))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(restaurantHandler, never()).createRestaurant(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = ADMINISTRATOR, mode = EnumSource.Mode.EXCLUDE)
+    void createRestaurantShouldReturnForbiddenWhenUserIsNotAdministrator(Role role) throws Exception {
+        mockMvc.perform(createRestaurantRequest(VALID_REQUEST_JSON)
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(restaurantHandler, never()).createRestaurant(any());
+    }
+
+    // ---------- Create restaurant ----------
 
     @Test
     void createRestaurantShouldReturnCreated() throws Exception {
@@ -218,8 +290,20 @@ class RestaurantRestControllerTest {
     }
 
     private ResultActions performCreateRestaurant(String body) throws Exception {
-        return mockMvc.perform(post(CREATE_RESTAURANT_URL)
+        return mockMvc.perform(createRestaurantRequest(body));
+    }
+
+    private static MockHttpServletRequestBuilder createRestaurantRequest(String body) {
+        return post(CREATE_RESTAURANT_URL)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+                .content(body);
+    }
+
+    private static Jwt aJwtWithRole(String role) {
+        return Jwt.withTokenValue(VALID_TOKEN)
+                .header(ALGORITHM_HEADER, HS256)
+                .subject(ADMIN_ID)
+                .claim(ROLE_CLAIM, role)
+                .build();
     }
 }
