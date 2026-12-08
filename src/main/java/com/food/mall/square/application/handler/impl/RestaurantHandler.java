@@ -9,6 +9,8 @@ import com.food.mall.square.domain.model.RestaurantModel;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 @AllArgsConstructor
 public class RestaurantHandler implements IRestaurantHandler {
@@ -20,5 +22,10 @@ public class RestaurantHandler implements IRestaurantHandler {
     public RestaurantResponseDto createRestaurant(RestaurantRequestDto restaurant) {
         RestaurantModel restaurantModel = restaurantService.createRestaurant(restaurantDtoMapper.toModel(restaurant));
         return restaurantDtoMapper.toResponse(restaurantModel);
+    }
+
+    @Override
+    public List<RestaurantResponseDto> getRestaurants(int page, int size) {
+        return restaurantDtoMapper.toSummaryResponseList(restaurantService.getRestaurants(page, size));
     }
 }

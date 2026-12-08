@@ -7,7 +7,11 @@ import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundE
 import com.food.mall.square.infrastructure.out.jpa.mapper.IRestaurantMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IRestaurantRepository;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 @AllArgsConstructor
@@ -17,6 +21,7 @@ public class RestaurantJpaAdapter implements IRestaurantPersistencePort {
 
     private final IRestaurantRepository restaurantRepository;
     private final IRestaurantMapper restaurantMapper;
+    private static final String NAME_FIELD = "name";
 
     @Override
     public RestaurantModel createRestaurant(RestaurantModel restaurantModel) {
@@ -29,5 +34,12 @@ public class RestaurantJpaAdapter implements IRestaurantPersistencePort {
         RestaurantEntity restaurantEntity = restaurantRepository.findByNit(nit)
                 .orElseThrow(() -> new RestaurantNotFoundException(RESTAURANT_NOT_FOUND));
         return restaurantMapper.toModel(restaurantEntity);
+    }
+
+    @Override
+    public List<RestaurantModel> getRestaurants(int page, int size) {
+        Sort byName = Sort.by(Sort.Order.asc(NAME_FIELD).ignoreCase());
+        List<RestaurantEntity> restaurants = restaurantRepository.findAllBy(PageRequest.of(page - 1, size, byName));
+        return restaurantMapper.toModelList(restaurants);
     }
 }

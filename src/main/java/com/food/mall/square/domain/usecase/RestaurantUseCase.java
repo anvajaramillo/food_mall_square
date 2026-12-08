@@ -10,6 +10,7 @@ import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 
+import java.util.List;
 import java.util.Optional;
 
 public class RestaurantUseCase implements IRestaurantServicePort {
@@ -50,6 +51,12 @@ public class RestaurantUseCase implements IRestaurantServicePort {
     @Override
     public RestaurantModel getRestaurantByNit(String nit) {
         return restaurantPersistence.getRestaurantByNit(nit);
+    }
+
+    // Sorting is a query detail and is resolved in the persistence adapter
+    @Override
+    public List<RestaurantModel> getRestaurants(int page, int size) {
+        return restaurantPersistence.getRestaurants(page, size);
     }
 
 }

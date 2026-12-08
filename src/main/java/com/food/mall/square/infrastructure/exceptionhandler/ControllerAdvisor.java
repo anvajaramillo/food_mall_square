@@ -13,8 +13,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -33,6 +35,7 @@ public class ControllerAdvisor {
     private static final String INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado";
     private static final String INVALID_PARAMETER_MESSAGE = "El parámetro '%s' no tiene un formato válido";
     private static final String FORBIDDEN_MESSAGE = "No tienes permisos para realizar esta acción";
+    private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
 
     // 400: Jakarta annotations on the DTO failed (@Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -107,6 +110,21 @@ public class ControllerAdvisor {
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
         log.error("Error no controlado", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, Map.of());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return build(HttpStatus.BAD_REQUEST, MISSING_PARAMETER_MESSAGE.formatted(ex.getParameterName()), Map.of());
+    }
+
+    // 400: constraints on query params or path variables failed (e.g. size = 0)
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleMethodValidation(HandlerMethodValidationException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        ex.getParameterValidationResults().forEach(result -> result.getResolvableErrors()
+                .forEach(error -> errors.putIfAbsent(
+                        result.getMethodParameter().getParameterName(), error.getDefaultMessage())));
+        return build(HttpStatus.BAD_REQUEST, VALIDATION_ERROR_MESSAGE, errors);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, Map<String, String> errors) {
