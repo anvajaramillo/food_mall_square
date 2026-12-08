@@ -9,22 +9,30 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/dishes")
 @AllArgsConstructor
 @Tag(name = "Platos", description = "Gestión de los platos del menú de cada restaurante")
 public class DishRestController {
+
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final IDishHandler dishHandler;
 
@@ -68,5 +76,24 @@ public class DishRestController {
     public ResponseEntity<DishResponseDto> changeDishStatus(@PathVariable Long id,
                                                             @Valid @RequestBody DishStatusRequestDto dishStatusRequestDto) {
         return ResponseEntity.ok(dishHandler.changeDishStatus(id, dishStatusRequestDto));
+    }
+
+    @Operation(summary = "Listar platos de un restaurante",
+            description = "Lista los platos activos del restaurante, ordenados por nombre y paginados. "
+                    + "page empieza en 1. category es opcional y filtra por nombre de categoría.")
+    @ApiResponse(responseCode = "200", description = "Página de platos (puede venir vacía)")
+    @ApiResponse(responseCode = "400", description = "Falta restaurantId, page o size, o tienen un valor inválido")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es cliente")
+    @ApiResponse(responseCode = "404", description = "El restaurante o la categoría no existen")
+    @PreAuthorize("hasRole('CLIENT')")
+    @GetMapping
+    public ResponseEntity<List<DishResponseDto>> getDishesByRestaurant(
+            @RequestParam @Min(value = 1, message = "El id del restaurante debe ser mayor a 0") Long restaurantId,
+            @RequestParam(required = false) String category,
+            @RequestParam @Min(value = 1, message = "La página debe ser mayor o igual a 1") Integer page,
+            @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor o igual a 1")
+            @Max(value = MAX_PAGE_SIZE, message = "El tamaño de página no puede ser mayor a " + MAX_PAGE_SIZE) Integer size) {
+        return ResponseEntity.ok(dishHandler.getDishesByRestaurant(restaurantId, category, page, size));
     }
 }

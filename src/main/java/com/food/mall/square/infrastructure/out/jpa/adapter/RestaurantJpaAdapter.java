@@ -42,4 +42,11 @@ public class RestaurantJpaAdapter implements IRestaurantPersistencePort {
         List<RestaurantEntity> restaurants = restaurantRepository.findAllBy(PageRequest.of(page - 1, size, byName));
         return restaurantMapper.toModelList(restaurants);
     }
+
+    @Override
+    public RestaurantModel getRestaurantById(Long id) {
+        RestaurantEntity restaurantEntity = restaurantRepository.findById(id)
+                .orElseThrow(() -> new RestaurantNotFoundException(RESTAURANT_NOT_FOUND));
+        return restaurantMapper.toModel(restaurantEntity);
+    }
 }

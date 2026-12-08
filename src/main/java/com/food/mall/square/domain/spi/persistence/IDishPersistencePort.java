@@ -2,6 +2,8 @@ package com.food.mall.square.domain.spi.persistence;
 
 import com.food.mall.square.domain.model.DishModel;
 
+import java.util.List;
+
 public interface IDishPersistencePort {
 
     DishModel createDish(DishModel dishModel);
@@ -9,4 +11,8 @@ public interface IDishPersistencePort {
     DishModel getDishById(Long id);
 
     DishModel updateDish(DishModel dishModel);
+
+    List<DishModel> getActiveDishesByRestaurant(Long restaurantId, int page, int size);
+
+    List<DishModel> getActiveDishesByRestaurantAndCategory(Long restaurantId, Long categoryId, int page, int size);
 }

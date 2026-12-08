@@ -1,8 +1,10 @@
 package com.food.mall.square.application.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Plato registrado")
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record DishResponseDto(
 
         @Schema(example = "1")

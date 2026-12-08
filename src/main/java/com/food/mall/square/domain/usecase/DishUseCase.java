@@ -10,6 +10,8 @@ import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 
+import java.util.List;
+
 public class DishUseCase implements IDishServicePort {
 
     private static final String NOT_RESTAURANT_OWNER_MESSAGE = "No eres el propietario de este restaurante";
@@ -71,5 +73,18 @@ public class DishUseCase implements IDishServicePort {
         if (dishChanges.getDescription() != null) {
             currentDish.setDescription(dishChanges.getDescription());
         }
+    }
+
+    // Client menu: only active dishes; categoryName is an optional filter
+    @Override
+    public List<DishModel> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size) {
+        // fails with 404 when the restaurant does not exist, instead of returning an empty menu
+        restaurantService.getRestaurantById(restaurantId);
+        if (categoryName == null || categoryName.isBlank()) {
+            return dishPersistence.getActiveDishesByRestaurant(restaurantId, page, size);
+        }
+        // fails with 404 when the category does not exist
+        CategoryModel category = categoryService.getCategoryByName(categoryName);
+        return dishPersistence.getActiveDishesByRestaurantAndCategory(restaurantId, category.getId(), page, size);
     }
 }

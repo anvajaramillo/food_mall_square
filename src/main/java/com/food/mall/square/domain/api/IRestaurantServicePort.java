@@ -11,4 +11,6 @@ public interface IRestaurantServicePort {
     RestaurantModel getRestaurantByNit(String nit);
 
     List<RestaurantModel> getRestaurants(int page, int size);
+
+    RestaurantModel getRestaurantById(Long id);
 }

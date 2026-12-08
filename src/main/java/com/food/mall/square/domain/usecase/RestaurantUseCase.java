@@ -59,4 +59,9 @@ public class RestaurantUseCase implements IRestaurantServicePort {
         return restaurantPersistence.getRestaurants(page, size);
     }
 
+    @Override
+    public RestaurantModel getRestaurantById(Long id) {
+        return restaurantPersistence.getRestaurantById(id);
+    }
+
 }

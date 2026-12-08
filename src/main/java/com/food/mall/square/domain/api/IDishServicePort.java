@@ -2,6 +2,8 @@ package com.food.mall.square.domain.api;
 
 import com.food.mall.square.domain.model.DishModel;
 
+import java.util.List;
+
 public interface IDishServicePort {
 
     DishModel createDish(DishModel dishModel);
@@ -9,4 +11,6 @@ public interface IDishServicePort {
     DishModel updateDish(Long id, DishModel dishChanges);
 
     DishModel changeDishStatus(Long id, Boolean active);
+
+    List<DishModel> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size);
 }

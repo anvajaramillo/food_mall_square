@@ -11,6 +11,8 @@ import com.food.mall.square.domain.model.DishModel;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 @AllArgsConstructor
 public class DishHandler implements IDishHandler {
@@ -34,5 +36,11 @@ public class DishHandler implements IDishHandler {
     public DishResponseDto changeDishStatus(Long id, DishStatusRequestDto dishStatus) {
         DishModel updatedDish = dishService.changeDishStatus(id, dishStatus.active());
         return dishDtoMapper.toResponse(updatedDish);
+    }
+
+    @Override
+    public List<DishResponseDto> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size) {
+        return dishDtoMapper.toMenuResponseList(
+                dishService.getDishesByRestaurant(restaurantId, categoryName, page, size));
     }
 }

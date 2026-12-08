@@ -4,9 +4,13 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.domain.model.DishModel;
+import org.mapstruct.IterableMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 import org.mapstruct.ReportingPolicy;
+
+import java.util.List;
 
 @Mapper(componentModel = "spring",
         unmappedTargetPolicy = ReportingPolicy.IGNORE,
@@ -24,4 +28,14 @@ public interface IDishDtoMapper {
     DishResponseDto toResponse(DishModel dish);
 
     DishModel toModel(DishUpdateRequestDto dish);
+
+    @Named("toMenuResponse")
+    @Mapping(target = "categoryName", source = "category.name")
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "active", ignore = true)
+    @Mapping(target = "restaurantNit", ignore = true)
+    DishResponseDto toMenuResponse(DishModel dish);
+
+    @IterableMapping(qualifiedByName = "toMenuResponse")
+    List<DishResponseDto> toMenuResponseList(List<DishModel> dishes);
 }

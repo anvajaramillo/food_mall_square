@@ -7,13 +7,18 @@ import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundExcepti
 import com.food.mall.square.infrastructure.out.jpa.mapper.IDishMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IDishRepository;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 @AllArgsConstructor
 public class DishJpaAdapter implements IDishPersistencePort {
 
     private static final String DISH_NOT_FOUND = "El plato no existe";
+    private static final String NAME_FIELD = "name";
 
     private final IDishMapper dishMapper;
     private final IDishRepository dishRepository;
@@ -35,5 +40,20 @@ public class DishJpaAdapter implements IDishPersistencePort {
     public DishModel updateDish(DishModel dishModel) {
         DishEntity dishEntity = dishRepository.save(dishMapper.toEntity(dishModel));
         return dishMapper.toModel(dishEntity);
+    }
+
+    @Override
+    public List<DishModel> getActiveDishesByRestaurant(Long restaurantId, int page, int size) {
+        Sort byName = Sort.by(Sort.Order.asc(NAME_FIELD).ignoreCase());
+        return dishMapper.toModelList(dishRepository.findAllByRestaurantIdAndActiveTrue(restaurantId,
+                PageRequest.of(page - 1, size, byName)));
+    }
+
+    @Override
+    public List<DishModel> getActiveDishesByRestaurantAndCategory(Long restaurantId, Long categoryId,
+                                                                  int page, int size) {
+        Sort byName = Sort.by(Sort.Order.asc(NAME_FIELD).ignoreCase());
+        return dishMapper.toModelList(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(
+                restaurantId, categoryId, PageRequest.of(page - 1, size, byName)));
     }
 }
