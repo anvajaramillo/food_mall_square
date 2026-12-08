@@ -215,6 +215,50 @@ class DishUseCaseTest {
         verifyNoInteractions(categoryService, restaurantService, authenticatedUser);
     }
 
+    // ---------- Change dish status ----------
+
+    @Test
+    void changeDishStatusShouldPersistDbDishWithOnlyActiveChangedToFalse() {
+        DishModel expected = DishModelTestBuilder.aDish().withActive(false).build();
+        givenDbDishOwnedByAuthenticatedUser();
+        when(dishPersistence.updateDish(dbDish)).thenReturn(dbDish);
+
+        DishModel result = dishUseCase.changeDishStatus(DISH_ID, false);
+
+        assertSame(dbDish, result);
+        DishModel persisted = capturePersistedDish();
+        assertSame(dbDish, persisted);
+        assertThat(persisted).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void changeDishStatusShouldThrowNotRestaurantOwnerWhenUserIsNotTheOwner() {
+        DishModel unchanged = DishModelTestBuilder.aDish().build();
+        when(dishPersistence.getDishById(DISH_ID)).thenReturn(dbDish);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OTHER_OWNER_ID);
+
+        NotRestaurantOwnerException thrown = assertThrows(NotRestaurantOwnerException.class,
+                () -> dishUseCase.changeDishStatus(DISH_ID, false));
+
+        assertEquals(NOT_RESTAURANT_OWNER_MESSAGE, thrown.getMessage());
+        verify(dishPersistence, never()).updateDish(any());
+        // the status is not changed before checking the owner
+        assertThat(dbDish).usingRecursiveComparison().isEqualTo(unchanged);
+    }
+
+    @Test
+    void changeDishStatusShouldNotPersistWhenDishDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("dish not found");
+        when(dishPersistence.getDishById(DISH_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> dishUseCase.changeDishStatus(DISH_ID, false));
+
+        assertSame(notFound, thrown);
+        verify(dishPersistence, never()).updateDish(any());
+        verifyNoInteractions(authenticatedUser, categoryService, restaurantService);
+    }
+
     // ---------- Helpers ----------
 
     private void givenDbDishOwnedByAuthenticatedUser() {

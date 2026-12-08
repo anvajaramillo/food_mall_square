@@ -1,4 +1,4 @@
-package com.food.mall.square.application.dto.builder;
+package com.food.mall.square.application.dto.builder.response;
 
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 

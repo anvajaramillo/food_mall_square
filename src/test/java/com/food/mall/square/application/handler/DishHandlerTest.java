@@ -1,9 +1,11 @@
 package com.food.mall.square.application.handler;
 
-import com.food.mall.square.application.dto.builder.DishRequestDtoTestBuilder;
-import com.food.mall.square.application.dto.builder.DishResponseDtoTestBuilder;
-import com.food.mall.square.application.dto.builder.DishUpdateRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishStatusRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.response.DishResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishUpdateRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.impl.DishHandler;
@@ -43,6 +45,7 @@ class DishHandlerTest {
     private static final DishModel mappedDish = DishModelTestBuilder.aNewDish().build();
     private static final DishModel resultDish = DishModelTestBuilder.aDish().build();
     private static final DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse().build();
+    private static final DishStatusRequestDto statusRequest = DishStatusRequestDtoTestBuilder.aDisableRequest().build();
 
     @Test
     void createDishShouldMapRequestCallServiceAndReturnResponse() {
@@ -100,6 +103,34 @@ class DishHandlerTest {
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
                 () -> dishHandler.updateDish(DISH_ID, updateRequest));
+
+        assertSame(notFound, thrown);
+        verify(dishDtoMapper, never()).toResponse(any());
+    }
+
+    @Test
+    void changeDishStatusShouldCallServiceWithIdAndActiveAndReturnResponse() {
+        when(dishService.changeDishStatus(DISH_ID, statusRequest.active())).thenReturn(resultDish);
+        when(dishDtoMapper.toResponse(resultDish)).thenReturn(response);
+
+        DishResponseDto result = dishHandler.changeDishStatus(DISH_ID, statusRequest);
+
+        assertSame(response, result);
+
+        // Verifies the flow: service(id, active) -> response, without mapping the request
+        InOrder order = inOrder(dishService, dishDtoMapper);
+        order.verify(dishService).changeDishStatus(DISH_ID, statusRequest.active());
+        order.verify(dishDtoMapper).toResponse(resultDish);
+        verify(dishService, never()).updateDish(any(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldPropagateExceptionAndNotMapResponse() {
+        RuntimeException notFound = new RuntimeException("dish not found");
+        when(dishService.changeDishStatus(DISH_ID, statusRequest.active())).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> dishHandler.changeDishStatus(DISH_ID, statusRequest));
 
         assertSame(notFound, thrown);
         verify(dishDtoMapper, never()).toResponse(any());

@@ -1,9 +1,11 @@
 package com.food.mall.square.infrastructure.input.rest;
 
-import com.food.mall.square.application.dto.builder.DishRequestDtoTestBuilder;
-import com.food.mall.square.application.dto.builder.DishResponseDtoTestBuilder;
-import com.food.mall.square.application.dto.builder.DishUpdateRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishStatusRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.response.DishResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.DishUpdateRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.request.DishRequestDto;
+import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
@@ -82,6 +84,10 @@ class DishRestControllerTest {
     private static final String VALID_CREATE_JSON = DishRequestDtoTestBuilder.aDishRequest().toJson();
     private static final String VALID_UPDATE_JSON = DishUpdateRequestDtoTestBuilder.aDishUpdateRequest().toJson();
     private static final DishResponseDto DEFAULT_RESPONSE = DishResponseDtoTestBuilder.aDishResponse().build();
+
+    private static final String DISH_STATUS_URL = "/api/v1/dishes/{id}/status";
+    private static final String STATUS_REQUIRED_MESSAGE = "El estado del plato es obligatorio";
+    private static final String VALID_DISABLE_JSON = DishStatusRequestDtoTestBuilder.aDisableRequest().toJson();
 
     @Autowired
     private MockMvc mockMvc;
@@ -397,6 +403,113 @@ class DishRestControllerTest {
                 .andExpect(jsonPath("$.message").value(DISH_NOT_FOUND_MESSAGE));
     }
 
+    // ---------- Security: change dish status ----------
+
+    @Test
+    @WithAnonymousUser
+    void changeDishStatusShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performChangeDishStatus(DISH_ID, VALID_DISABLE_JSON)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = OWNER, mode = EnumSource.Mode.EXCLUDE)
+    void changeDishStatusShouldReturnForbiddenWhenUserIsNotOwner(Role role) throws Exception {
+        mockMvc.perform(changeDishStatusRequest(DISH_ID, VALID_DISABLE_JSON)
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnForbiddenWhenOwnerIsNotOwnerOfTheRestaurant() throws Exception {
+        when(dishHandler.changeDishStatus(eq(DISH_ID), any(DishStatusRequestDto.class)))
+                .thenThrow(new NotRestaurantOwnerException(NOT_RESTAURANT_OWNER_MESSAGE));
+
+        performChangeDishStatus(DISH_ID, VALID_DISABLE_JSON)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(NOT_RESTAURANT_OWNER_MESSAGE));
+    }
+
+    // ---------- Change dish status ----------
+
+    @Test
+    void changeDishStatusShouldReturnOkWhenDishIsDisabled() throws Exception {
+        DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse().withActive(false).build();
+        when(dishHandler.changeDishStatus(eq(DISH_ID), any(DishStatusRequestDto.class))).thenReturn(response);
+
+        performChangeDishStatus(DISH_ID, VALID_DISABLE_JSON)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(response.id()))
+                .andExpect(jsonPath("$.active").value(false));
+
+        verify(dishHandler).changeDishStatus(DISH_ID, DishStatusRequestDtoTestBuilder.aDisableRequest().build());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnOkWhenDishIsEnabled() throws Exception {
+        when(dishHandler.changeDishStatus(eq(DISH_ID), any(DishStatusRequestDto.class))).thenReturn(DEFAULT_RESPONSE);
+
+        performChangeDishStatus(DISH_ID, DishStatusRequestDtoTestBuilder.anEnableRequest().toJson())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        verify(dishHandler).changeDishStatus(DISH_ID, DishStatusRequestDtoTestBuilder.anEnableRequest().build());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnBadRequestWhenActiveIsMissing() throws Exception {
+        performChangeDishStatus(DISH_ID, DishStatusRequestDtoTestBuilder.aDisableRequest().withActive(null).toJson())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors.active").value(STATUS_REQUIRED_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnBadRequestWhenActiveIsExplicitNull() throws Exception {
+        performChangeDishStatus(DISH_ID, "{\"active\": null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.active").value(STATUS_REQUIRED_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnBadRequestWhenActiveIsNotBoolean() throws Exception {
+        performChangeDishStatus(DISH_ID, "{\"active\": \"abc\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MALFORMED_REQUEST_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnBadRequestWhenIdIsNotNumeric() throws Exception {
+        performChangeDishStatus("abc", VALID_DISABLE_JSON)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_ID_MESSAGE));
+
+        verify(dishHandler, never()).changeDishStatus(anyLong(), any());
+    }
+
+    @Test
+    void changeDishStatusShouldReturnNotFoundWhenDishDoesNotExist() throws Exception {
+        when(dishHandler.changeDishStatus(eq(NON_EXISTENT_DISH_ID), any(DishStatusRequestDto.class)))
+                .thenThrow(new DishNotFoundException(DISH_NOT_FOUND_MESSAGE));
+
+        performChangeDishStatus(NON_EXISTENT_DISH_ID, VALID_DISABLE_JSON)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(DISH_NOT_FOUND_MESSAGE));
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateDish(String body) throws Exception {
@@ -415,6 +528,16 @@ class DishRestControllerTest {
 
     private static MockHttpServletRequestBuilder updateDishRequest(Object id, String body) {
         return patch(UPDATE_DISH_URL, id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private ResultActions performChangeDishStatus(Object id, String body) throws Exception {
+        return mockMvc.perform(changeDishStatusRequest(id, body));
+    }
+
+    private static MockHttpServletRequestBuilder changeDishStatusRequest(Object id, String body) {
+        return patch(DISH_STATUS_URL, id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
     }

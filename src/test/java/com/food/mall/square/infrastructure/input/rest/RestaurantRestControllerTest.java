@@ -1,7 +1,7 @@
 package com.food.mall.square.infrastructure.input.rest;
 
-import com.food.mall.square.application.dto.builder.RestaurantRequestDtoTestBuilder;
-import com.food.mall.square.application.dto.builder.RestaurantResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.request.RestaurantRequestDtoTestBuilder;
+import com.food.mall.square.application.dto.builder.response.RestaurantResponseDtoTestBuilder;
 import com.food.mall.square.application.dto.request.RestaurantRequestDto;
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.IRestaurantHandler;
