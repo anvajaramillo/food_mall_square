@@ -37,6 +37,7 @@ import static org.mockito.Mockito.when;
 class RestaurantJpaAdapterTest {
 
     private static final Long GENERATED_ID = 1L;
+    private static final Long NON_EXISTENT_ID = 999L;
     private static final String DUPLICATE_NIT_MESSAGE = "duplicate key value violates unique constraint on nit";
 
     private static final String RESTAURANT_NIT = "900123456";
@@ -57,6 +58,8 @@ class RestaurantJpaAdapterTest {
     private static final RestaurantModel savedRestaurant = RestaurantModelTestBuilder.aRestaurant().withId(GENERATED_ID).build();
     private static final RestaurantEntity entityToSave = RestaurantEntityTestBuilder.aNewRestaurant().build();
     private static final RestaurantEntity savedEntity = RestaurantEntityTestBuilder.aRestaurant().withId(GENERATED_ID).build();
+
+    // ---------- Create restaurant ----------
 
     @Test
     void createRestaurantShouldSaveAndReturnMappedModel() {
@@ -89,6 +92,8 @@ class RestaurantJpaAdapterTest {
 
         verify(restaurantMapper, never()).toModel(any());
     }
+
+    // ---------- Get restaurant by NIT ----------
 
     @Test
     void getRestaurantByNitShouldReturnMappedModelWhenRestaurantExists() {
@@ -138,5 +143,29 @@ class RestaurantJpaAdapterTest {
         List<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(100, PAGE_SIZE);
 
         assertTrue(result.isEmpty());
+    }
+
+    // ---------- Get restaurant by id ----------
+
+    @Test
+    void getRestaurantByIdShouldReturnMappedModelWhenRestaurantExists() {
+        when(restaurantRepository.findById(GENERATED_ID)).thenReturn(Optional.of(savedEntity));
+        when(restaurantMapper.toModel(savedEntity)).thenReturn(savedRestaurant);
+
+        RestaurantModel result = restaurantJpaAdapter.getRestaurantById(GENERATED_ID);
+
+        assertSame(savedRestaurant, result);
+        verify(restaurantRepository).findById(GENERATED_ID);
+    }
+
+    @Test
+    void getRestaurantByIdShouldThrowRestaurantNotFoundExceptionWhenIdDoesNotExist() {
+        when(restaurantRepository.findById(NON_EXISTENT_ID)).thenReturn(Optional.empty());
+
+        RestaurantNotFoundException exception = assertThrows(RestaurantNotFoundException.class,
+                () -> restaurantJpaAdapter.getRestaurantById(NON_EXISTENT_ID));
+
+        assertEquals(RESTAURANT_NOT_FOUND_MESSAGE, exception.getMessage());
+        verify(restaurantMapper, never()).toModel(any());
     }
 }

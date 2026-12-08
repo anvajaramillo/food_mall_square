@@ -145,4 +145,14 @@ class RestaurantUseCaseTest {
         assertSame(restaurants, result);
         verifyNoInteractions(userClient, securityRoleService);
     }
+
+    @Test
+    void getRestaurantByIdShouldDelegateToPersistence() {
+        when(restaurantPersistence.getRestaurantById(GENERATED_ID)).thenReturn(createdRestaurant);
+
+        RestaurantModel result = restaurantUseCase.getRestaurantById(GENERATED_ID);
+
+        assertSame(createdRestaurant, result);
+        verifyNoInteractions(userClient);
+    }
 }

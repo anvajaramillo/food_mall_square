@@ -21,6 +21,14 @@ public class DishResponseDtoTestBuilder {
         return new DishResponseDtoTestBuilder();
     }
 
+    public static DishResponseDtoTestBuilder aMenuDishResponse() {
+        return aDishResponse()
+                .withId(null)
+                .withActive(null)
+                .withRestaurantNit(null)
+                .withRestaurantName(null);
+    }
+
     public DishResponseDtoTestBuilder withId(Long id) {
         this.id = id;
         return this;

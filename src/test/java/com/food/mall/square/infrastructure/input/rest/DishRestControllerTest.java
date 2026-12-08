@@ -34,13 +34,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,6 +92,20 @@ class DishRestControllerTest {
     private static final String DISH_STATUS_URL = "/api/v1/dishes/{id}/status";
     private static final String STATUS_REQUIRED_MESSAGE = "El estado del plato es obligatorio";
     private static final String VALID_DISABLE_JSON = DishStatusRequestDtoTestBuilder.aDisableRequest().toJson();
+
+    static final String CLIENT = "CLIENT";
+
+    private static final String DISHES_URL = "/api/v1/dishes";
+    private static final String RESTAURANT_ID_PARAM = "restaurantId";
+    private static final String CATEGORY_PARAM = "category";
+    private static final String PAGE_PARAM = "page";
+    private static final String SIZE_PARAM = "size";
+    private static final String RESTAURANT_ID_MIN_MESSAGE = "El id del restaurante debe ser mayor a 0";
+    private static final String PAGE_MIN_MESSAGE = "La página debe ser mayor o igual a 1";
+    private static final String SIZE_MAX_MESSAGE = "El tamaño de página no puede ser mayor a 50";
+    private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
+    private static final String INVALID_PARAMETER_FORMAT_MESSAGE = "El parámetro '%s' no tiene un formato válido";
+    private static final List<DishResponseDto> MENU = List.of(DishResponseDtoTestBuilder.aMenuDishResponse().build());
 
     @Autowired
     private MockMvc mockMvc;
@@ -510,6 +528,153 @@ class DishRestControllerTest {
                 .andExpect(jsonPath("$.message").value(DISH_NOT_FOUND_MESSAGE));
     }
 
+    // ---------- Security: get dishes by restaurant ----------
+
+    @Test
+    @WithAnonymousUser
+    void getDishesByRestaurantShouldReturnUnauthorizedWithoutToken() throws Exception {
+        mockMvc.perform(getDishesRequest("15", null, "1", "10"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = CLIENT, mode = EnumSource.Mode.EXCLUDE)
+    void getDishesByRestaurantShouldReturnForbiddenWhenUserIsNotClient(Role role) throws Exception {
+        mockMvc.perform(getDishesRequest("15", null, "1", "10")
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    // ---------- Get dishes by restaurant ----------
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnMenuFieldsOnly() throws Exception {
+        DishResponseDto menuDish = MENU.getFirst();
+        when(dishHandler.getDishesByRestaurant(15L, null, 1, 10)).thenReturn(MENU);
+
+        mockMvc.perform(getDishesRequest("15", null, "1", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value(menuDish.name()))
+                .andExpect(jsonPath("$[0].description").value(menuDish.description()))
+                .andExpect(jsonPath("$[0].price").value(menuDish.price()))
+                .andExpect(jsonPath("$[0].urlImage").value(menuDish.urlImage()))
+                .andExpect(jsonPath("$[0].categoryName").value(menuDish.categoryName()))
+                // @JsonInclude(NON_NULL): null fields are not serialized
+                .andExpect(jsonPath("$[0].id").doesNotExist())
+                .andExpect(jsonPath("$[0].active").doesNotExist())
+                .andExpect(jsonPath("$[0].restaurantNit").doesNotExist())
+                .andExpect(jsonPath("$[0].restaurantName").doesNotExist());
+
+        // category not sent -> null reaches the handler
+        verify(dishHandler).getDishesByRestaurant(15L, null, 1, 10);
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldPassCategoryFilterToHandler() throws Exception {
+        when(dishHandler.getDishesByRestaurant(15L, "POSTRES", 2, 5)).thenReturn(MENU);
+
+        mockMvc.perform(getDishesRequest("15", "POSTRES", "2", "5"))
+                .andExpect(status().isOk());
+
+        verify(dishHandler).getDishesByRestaurant(15L, "POSTRES", 2, 5);
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnEmptyListWhenThereAreNoDishes() throws Exception {
+        when(dishHandler.getDishesByRestaurant(15L, null, 100, 10)).thenReturn(List.of());
+
+        mockMvc.perform(getDishesRequest("15", null, "100", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnNotFoundWhenRestaurantDoesNotExist() throws Exception {
+        when(dishHandler.getDishesByRestaurant(99999L, null, 1, 10))
+                .thenThrow(new RestaurantNotFoundException(RESTAURANT_NOT_FOUND_MESSAGE));
+
+        mockMvc.perform(getDishesRequest("99999", null, "1", "10"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value(RESTAURANT_NOT_FOUND_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnNotFoundWhenCategoryDoesNotExist() throws Exception {
+        when(dishHandler.getDishesByRestaurant(15L, "NO_EXISTE", 1, 10))
+                .thenThrow(new CategoryNotFoundException(CATEGORY_NOT_FOUND_MESSAGE));
+
+        mockMvc.perform(getDishesRequest("15", "NO_EXISTE", "1", "10"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value(CATEGORY_NOT_FOUND_MESSAGE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {RESTAURANT_ID_PARAM, PAGE_PARAM, SIZE_PARAM})
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnBadRequestWhenRequiredParamIsMissing(String missingParam) throws Exception {
+        String restaurantId = RESTAURANT_ID_PARAM.equals(missingParam) ? null : "15";
+        String page = PAGE_PARAM.equals(missingParam) ? null : "1";
+        String size = SIZE_PARAM.equals(missingParam) ? null : "10";
+
+        mockMvc.perform(getDishesRequest(restaurantId, null, page, size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MISSING_PARAMETER_MESSAGE.formatted(missingParam)));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnBadRequestWhenRestaurantIdIsNotPositive() throws Exception {
+        mockMvc.perform(getDishesRequest("0", null, "1", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.restaurantId").value(RESTAURANT_ID_MIN_MESSAGE));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnBadRequestWhenPageIsLessThanOne() throws Exception {
+        mockMvc.perform(getDishesRequest("15", null, "0", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.page").value(PAGE_MIN_MESSAGE));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnBadRequestWhenSizeExceedsMaximum() throws Exception {
+        mockMvc.perform(getDishesRequest("15", null, "1", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.size").value(SIZE_MAX_MESSAGE));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnBadRequestWhenRestaurantIdIsNotNumeric() throws Exception {
+        mockMvc.perform(getDishesRequest("abc", null, "1", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(RESTAURANT_ID_PARAM)));
+
+        verify(dishHandler, never()).getDishesByRestaurant(any(), any(), anyInt(), anyInt());
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateDish(String body) throws Exception {
@@ -540,5 +705,21 @@ class DishRestControllerTest {
         return patch(DISH_STATUS_URL, id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    private static MockHttpServletRequestBuilder getDishesRequest(String restaurantId, String category,
+                                                                  String page, String size) {
+        MockHttpServletRequestBuilder request = get(DISHES_URL);
+        addParamIfPresent(request, RESTAURANT_ID_PARAM, restaurantId);
+        addParamIfPresent(request, CATEGORY_PARAM, category);
+        addParamIfPresent(request, PAGE_PARAM, page);
+        addParamIfPresent(request, SIZE_PARAM, size);
+        return request;
+    }
+
+    private static void addParamIfPresent(MockHttpServletRequestBuilder request, String name, String value) {
+        if (value != null) {
+            request.param(name, value);
+        }
     }
 }

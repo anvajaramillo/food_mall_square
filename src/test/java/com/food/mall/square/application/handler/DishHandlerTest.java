@@ -20,6 +20,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +34,10 @@ import static org.mockito.Mockito.when;
 class DishHandlerTest {
 
     private static final Long DISH_ID = 1L;
+    private static final Long RESTAURANT_ID = 15L;
+    private static final String CATEGORY_NAME = "PLATOS_FUERTES";
+    private static final int PAGE = 1;
+    private static final int PAGE_SIZE = 10;
 
     @Mock
     private IDishServicePort dishService;
@@ -46,6 +52,9 @@ class DishHandlerTest {
     private static final DishModel resultDish = DishModelTestBuilder.aDish().build();
     private static final DishResponseDto response = DishResponseDtoTestBuilder.aDishResponse().build();
     private static final DishStatusRequestDto statusRequest = DishStatusRequestDtoTestBuilder.aDisableRequest().build();
+    private static final List<DishModel> menuDishes = List.of(resultDish);
+    private static final List<DishResponseDto> menuResponses =
+            List.of(DishResponseDtoTestBuilder.aMenuDishResponse().build());
 
     @Test
     void createDishShouldMapRequestCallServiceAndReturnResponse() {
@@ -133,6 +142,18 @@ class DishHandlerTest {
                 () -> dishHandler.changeDishStatus(DISH_ID, statusRequest));
 
         assertSame(notFound, thrown);
+        verify(dishDtoMapper, never()).toResponse(any());
+    }
+
+    @Test
+    void getDishesByRestaurantShouldCallServiceAndMapWithMenuMapping() {
+        when(dishService.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE)).thenReturn(menuDishes);
+        when(dishDtoMapper.toMenuResponseList(menuDishes)).thenReturn(menuResponses);
+
+        List<DishResponseDto> result = dishHandler.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
+
+        assertSame(menuResponses, result);
+        // the menu must never use the full response mapping
         verify(dishDtoMapper, never()).toResponse(any());
     }
 }

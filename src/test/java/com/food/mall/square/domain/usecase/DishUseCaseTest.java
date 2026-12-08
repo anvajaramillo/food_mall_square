@@ -13,10 +13,16 @@ import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,6 +49,9 @@ class DishUseCaseTest {
     private static final Long OWNER_ID = 2L;
     private static final Long OTHER_OWNER_ID = 99L;
     private static final String NOT_RESTAURANT_OWNER_MESSAGE = "No eres el propietario de este restaurante";
+    private static final Long RESTAURANT_ID = 15L;
+    private static final int PAGE = 1;
+    private static final int PAGE_SIZE = 10;
 
     @Mock
     private IDishPersistencePort dishPersistence;
@@ -257,6 +268,66 @@ class DishUseCaseTest {
         assertSame(notFound, thrown);
         verify(dishPersistence, never()).updateDish(any());
         verifyNoInteractions(authenticatedUser, categoryService, restaurantService);
+    }
+
+    // ---------- Get dishes by restaurant ----------
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    void getDishesByRestaurantShouldNotFilterByCategoryWhenCategoryIsBlank(String categoryName) {
+        List<DishModel> dishes = List.of(savedDish);
+        when(dishPersistence.getActiveDishesByRestaurant(RESTAURANT_ID, PAGE, PAGE_SIZE)).thenReturn(dishes);
+
+        List<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, categoryName, PAGE, PAGE_SIZE);
+
+        assertSame(dishes, result);
+        verify(restaurantService).getRestaurantById(RESTAURANT_ID);
+        verifyNoInteractions(categoryService);
+        verify(dishPersistence, never()).getActiveDishesByRestaurantAndCategory(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getDishesByRestaurantShouldFilterByCategoryIdWhenCategoryIsSent() {
+        List<DishModel> dishes = List.of(savedDish);
+        when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
+        when(dishPersistence.getActiveDishesByRestaurantAndCategory(RESTAURANT_ID, category.getId(), PAGE, PAGE_SIZE))
+                .thenReturn(dishes);
+
+        List<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
+
+        assertSame(dishes, result);
+        // restaurant is validated before resolving the category
+        InOrder order = inOrder(restaurantService, categoryService, dishPersistence);
+        order.verify(restaurantService).getRestaurantById(RESTAURANT_ID);
+        order.verify(categoryService).getCategoryByName(CATEGORY_NAME);
+        order.verify(dishPersistence).getActiveDishesByRestaurantAndCategory(RESTAURANT_ID, category.getId(),
+                PAGE, PAGE_SIZE);
+        verify(dishPersistence, never()).getActiveDishesByRestaurant(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getDishesByRestaurantShouldNotQueryDishesWhenRestaurantDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("restaurant not found");
+        when(restaurantService.getRestaurantById(RESTAURANT_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> dishUseCase.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(categoryService, dishPersistence);
+    }
+
+    @Test
+    void getDishesByRestaurantShouldNotQueryDishesWhenCategoryDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("category not found");
+        when(categoryService.getCategoryByName(CATEGORY_NAME)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> dishUseCase.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(dishPersistence);
     }
 
     // ---------- Helpers ----------
