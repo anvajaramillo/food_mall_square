@@ -567,11 +567,11 @@ class DishRestControllerTest {
                 .andExpect(jsonPath("$[0].price").value(menuDish.price()))
                 .andExpect(jsonPath("$[0].urlImage").value(menuDish.urlImage()))
                 .andExpect(jsonPath("$[0].categoryName").value(menuDish.categoryName()))
+                .andExpect(jsonPath("$[0].restaurantName").value(menuDish.restaurantName()))
                 // @JsonInclude(NON_NULL): null fields are not serialized
                 .andExpect(jsonPath("$[0].id").doesNotExist())
                 .andExpect(jsonPath("$[0].active").doesNotExist())
-                .andExpect(jsonPath("$[0].restaurantNit").doesNotExist())
-                .andExpect(jsonPath("$[0].restaurantName").doesNotExist());
+                .andExpect(jsonPath("$[0].restaurantNit").doesNotExist());
 
         // category not sent -> null reaches the handler
         verify(dishHandler).getDishesByRestaurant(15L, null, 1, 10);

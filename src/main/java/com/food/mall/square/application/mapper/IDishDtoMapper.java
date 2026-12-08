@@ -31,6 +31,7 @@ public interface IDishDtoMapper {
 
     @Named("toMenuResponse")
     @Mapping(target = "categoryName", source = "category.name")
+    @Mapping(target = "restaurantName", source = "restaurant.name")
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "active", ignore = true)
     @Mapping(target = "restaurantNit", ignore = true)

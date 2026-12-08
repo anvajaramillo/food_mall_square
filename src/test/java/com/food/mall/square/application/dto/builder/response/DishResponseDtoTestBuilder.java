@@ -25,8 +25,7 @@ public class DishResponseDtoTestBuilder {
         return aDishResponse()
                 .withId(null)
                 .withActive(null)
-                .withRestaurantNit(null)
-                .withRestaurantName(null);
+                .withRestaurantNit(null);
     }
 
     public DishResponseDtoTestBuilder withId(Long id) {
