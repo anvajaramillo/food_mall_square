@@ -20,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +41,8 @@ class RestaurantUseCaseTest {
     private static final String INVALID_USER_MESSAGE = "el propietario id no es valido o no existe";
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
     private static final String RESTAURANT_NIT = "900123456";
+    private static final int PAGE = 1;
+    private static final int PAGE_SIZE = 10;
 
     @Mock
     private IUserWebClientPort userClient;
@@ -130,5 +133,16 @@ class RestaurantUseCaseTest {
 
         assertSame(notFound, thrown);
         verifyNoInteractions(userClient);
+    }
+
+    @Test
+    void getRestaurantsShouldDelegateToPersistence() {
+        List<RestaurantModel> restaurants = List.of(createdRestaurant);
+        when(restaurantPersistence.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurants);
+
+        List<RestaurantModel> result = restaurantUseCase.getRestaurants(PAGE, PAGE_SIZE);
+
+        assertSame(restaurants, result);
+        verifyNoInteractions(userClient, securityRoleService);
     }
 }

@@ -15,6 +15,15 @@ public class RestaurantResponseDtoTestBuilder {
     private RestaurantResponseDtoTestBuilder() {
     }
 
+    public static RestaurantResponseDtoTestBuilder aRestaurantSummaryResponse() {
+        return aRestaurantResponse()
+                .withId(null)
+                .withNit(null)
+                .withAddress(null)
+                .withPhoneNumber(null)
+                .withOwnerId(null);
+    }
+
     public static RestaurantResponseDtoTestBuilder aRestaurantResponse() {
         return new RestaurantResponseDtoTestBuilder();
     }

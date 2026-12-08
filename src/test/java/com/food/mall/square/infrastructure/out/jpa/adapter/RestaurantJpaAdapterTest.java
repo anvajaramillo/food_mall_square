@@ -9,17 +9,24 @@ import com.food.mall.square.infrastructure.out.jpa.mapper.IRestaurantMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IRestaurantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -35,6 +42,9 @@ class RestaurantJpaAdapterTest {
     private static final String RESTAURANT_NIT = "900123456";
     private static final String NON_EXISTENT_NIT = "111111111";
     private static final String RESTAURANT_NOT_FOUND_MESSAGE = "Resturante no existe";
+
+    private static final int PAGE_SIZE = 10;
+    private static final Sort BY_NAME_IGNORE_CASE = Sort.by(Sort.Order.asc("name").ignoreCase());
 
     @Mock
     private IRestaurantRepository restaurantRepository;
@@ -100,5 +110,33 @@ class RestaurantJpaAdapterTest {
 
         assertEquals(RESTAURANT_NOT_FOUND_MESSAGE, exception.getMessage());
         verify(restaurantMapper, never()).toModel(any());
+    }
+
+    // ---------- Get restaurants ----------
+
+    @ParameterizedTest
+    @CsvSource({"1, 0", "2, 1", "5, 4"})
+    void getRestaurantsShouldRequestZeroBasedPageSortedByNameIgnoringCase(int apiPage, int springPage) {
+        List<RestaurantEntity> entities = List.of(savedEntity);
+        List<RestaurantModel> models = List.of(savedRestaurant);
+        when(restaurantRepository.findAllBy(any(Pageable.class))).thenReturn(entities);
+        when(restaurantMapper.toModelList(entities)).thenReturn(models);
+
+        List<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(apiPage, PAGE_SIZE);
+
+        assertSame(models, result);
+        // PageRequest.equals compares page, size and sort (including ignoreCase)
+        verify(restaurantRepository).findAllBy(PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE));
+    }
+
+    @Test
+    void getRestaurantsShouldReturnEmptyListWhenPageHasNoData() {
+        List<RestaurantEntity> noEntities = List.of();
+        when(restaurantRepository.findAllBy(any(Pageable.class))).thenReturn(noEntities);
+        when(restaurantMapper.toModelList(noEntities)).thenReturn(List.of());
+
+        List<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(100, PAGE_SIZE);
+
+        assertTrue(result.isEmpty());
     }
 }

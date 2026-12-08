@@ -59,7 +59,7 @@ public class RestaurantRestController {
     @GetMapping
     public ResponseEntity<List<RestaurantResponseDto>> getRestaurants(
             @RequestParam @Min(value = 1, message = "La página debe ser mayor o igual a 1") Integer page,
-            @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor a 1")
+            @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor o igual a 1")
             @Max(value = MAX_PAGE_SIZE, message = "El tamaño de página no puede ser mayor a " + MAX_PAGE_SIZE) Integer size) {
         return ResponseEntity.ok(restaurantHandler.getRestaurants(page, size));
     }

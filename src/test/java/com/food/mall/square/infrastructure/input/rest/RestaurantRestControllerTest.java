@@ -13,6 +13,7 @@ import com.food.mall.square.infrastructure.exceptionhandler.SecurityErrorHandler
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -35,12 +36,15 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.net.ConnectException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,6 +68,17 @@ class RestaurantRestControllerTest {
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
     private static final String UNAUTHORIZED_MESSAGE = "Debes iniciar sesión para acceder a este recurso";
     private static final String FORBIDDEN_MESSAGE = "No tienes permisos para realizar esta acción";
+    static final String CLIENT = "CLIENT";
+    private static final String RESTAURANTS_URL = "/api/v1/restaurants";
+    private static final String PAGE_PARAM = "page";
+    private static final String SIZE_PARAM = "size";
+    private static final String PAGE_MIN_MESSAGE = "La página debe ser mayor o igual a 1";
+    private static final String SIZE_MIN_MESSAGE = "El tamaño de página debe ser mayor o igual a 1";
+    private static final String SIZE_MAX_MESSAGE = "El tamaño de página no puede ser mayor a 50";
+    private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
+    private static final String INVALID_PARAMETER_MESSAGE = "El parámetro '%s' no tiene un formato válido";
+    private static final List<RestaurantResponseDto> SUMMARY_LIST =
+            List.of(RestaurantResponseDtoTestBuilder.aRestaurantSummaryResponse().build());
 
     private static final String INVALID_TOKEN = "invalid.jwt.token";
     private static final String BEARER_PREFIX = "Bearer ";
@@ -282,6 +297,141 @@ class RestaurantRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
+    // ---------- Security: get restaurants ----------
+
+    @Test
+    @WithAnonymousUser
+    void getRestaurantsShouldReturnUnauthorizedWithoutToken() throws Exception {
+        mockMvc.perform(getRestaurantsRequest("1", "10"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = CLIENT, mode = EnumSource.Mode.EXCLUDE)
+    void getRestaurantsShouldReturnForbiddenWhenUserIsNotClient(Role role) throws Exception {
+        mockMvc.perform(getRestaurantsRequest("1", "10")
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    // ---------- Get restaurants ----------
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnOnlyNameAndUrlLogo() throws Exception {
+        RestaurantResponseDto summary = SUMMARY_LIST.getFirst();
+        when(restaurantHandler.getRestaurants(1, 10)).thenReturn(SUMMARY_LIST);
+
+        mockMvc.perform(getRestaurantsRequest("1", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value(summary.name()))
+                .andExpect(jsonPath("$[0].urlLogo").value(summary.urlLogo()))
+                // @JsonInclude(NON_NULL): null fields are not serialized
+                .andExpect(jsonPath("$[0].id").doesNotExist())
+                .andExpect(jsonPath("$[0].nit").doesNotExist())
+                .andExpect(jsonPath("$[0].address").doesNotExist())
+                .andExpect(jsonPath("$[0].phoneNumber").doesNotExist())
+                .andExpect(jsonPath("$[0].ownerId").doesNotExist());
+
+        verify(restaurantHandler).getRestaurants(1, 10);
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnEmptyListWhenPageHasNoData() throws Exception {
+        when(restaurantHandler.getRestaurants(100, 10)).thenReturn(List.of());
+
+        mockMvc.perform(getRestaurantsRequest("100", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldAcceptMaximumPageSize() throws Exception {
+        when(restaurantHandler.getRestaurants(1, 50)).thenReturn(SUMMARY_LIST);
+
+        mockMvc.perform(getRestaurantsRequest("1", "50"))
+                .andExpect(status().isOk());
+
+        verify(restaurantHandler).getRestaurants(1, 50);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PAGE_PARAM, SIZE_PARAM})
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnBadRequestWhenParamIsMissing(String missingParam) throws Exception {
+        String page = PAGE_PARAM.equals(missingParam) ? null : "1";
+        String size = SIZE_PARAM.equals(missingParam) ? null : "10";
+
+        mockMvc.perform(getRestaurantsRequest(page, size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MISSING_PARAMETER_MESSAGE.formatted(missingParam)));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnBadRequestWhenPageIsLessThanOne(String page) throws Exception {
+        mockMvc.perform(getRestaurantsRequest(page, "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors.page").value(PAGE_MIN_MESSAGE));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-5"})
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnBadRequestWhenSizeIsLessThanOne(String size) throws Exception {
+        mockMvc.perform(getRestaurantsRequest("1", size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.size").value(SIZE_MIN_MESSAGE));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnBadRequestWhenSizeExceedsMaximum() throws Exception {
+        mockMvc.perform(getRestaurantsRequest("1", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.size").value(SIZE_MAX_MESSAGE));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReportBothErrorsWhenPageAndSizeAreInvalid() throws Exception {
+        mockMvc.perform(getRestaurantsRequest("0", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.page").value(PAGE_MIN_MESSAGE))
+                .andExpect(jsonPath("$.errors.size").value(SIZE_MIN_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnBadRequestWhenSizeIsNotNumeric() throws Exception {
+        mockMvc.perform(getRestaurantsRequest("1", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_MESSAGE.formatted(SIZE_PARAM)));
+
+        verify(restaurantHandler, never()).getRestaurants(anyInt(), anyInt());
+    }
+
+    // ---------- helpers ----------
+
     private ResultActions performCreateRestaurant(String body) throws Exception {
         return mockMvc.perform(createRestaurantRequest(body));
     }
@@ -290,6 +440,17 @@ class RestaurantRestControllerTest {
         return post(CREATE_RESTAURANT_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    private static MockHttpServletRequestBuilder getRestaurantsRequest(String page, String size) {
+        MockHttpServletRequestBuilder request = get(RESTAURANTS_URL);
+        if (page != null) {
+            request.param(PAGE_PARAM, page);
+        }
+        if (size != null) {
+            request.param(SIZE_PARAM, size);
+        }
+        return request;
     }
 
 }

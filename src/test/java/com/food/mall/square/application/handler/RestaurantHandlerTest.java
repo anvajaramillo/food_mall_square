@@ -17,6 +17,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +31,8 @@ import static org.mockito.Mockito.when;
 class RestaurantHandlerTest {
 
     private static final String INVALID_ROLE_MESSAGE = "rol invalido para asignar un restaurante, debe ser propietario";
+    private static final int PAGE = 1;
+    private static final int PAGE_SIZE = 10;
 
     @Mock
     private IRestaurantServicePort restaurantService;
@@ -42,6 +46,9 @@ class RestaurantHandlerTest {
     private static final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant().build();
     private static final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant().build();
     private static final RestaurantResponseDto response = RestaurantResponseDtoTestBuilder.aRestaurantResponse().build();
+    private static final List<RestaurantModel> restaurants = List.of(createdRestaurant);
+    private static final List<RestaurantResponseDto> summaries =
+            List.of(RestaurantResponseDtoTestBuilder.aRestaurantSummaryResponse().build());
 
     @Test
     void createRestaurantShouldMapRequestCallServiceAndReturnResponse() {
@@ -70,6 +77,18 @@ class RestaurantHandlerTest {
                 () -> restaurantHandler.createRestaurant(request));
 
         assertSame(domainError, thrown);
+        verify(restaurantDtoMapper, never()).toResponse(any());
+    }
+
+    @Test
+    void getRestaurantsShouldCallServiceAndMapWithSummaryMapping() {
+        when(restaurantService.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurants);
+        when(restaurantDtoMapper.toSummaryResponseList(restaurants)).thenReturn(summaries);
+
+        List<RestaurantResponseDto> result = restaurantHandler.getRestaurants(PAGE, PAGE_SIZE);
+
+        assertSame(summaries, result);
+        // the list must never use the full response mapping
         verify(restaurantDtoMapper, never()).toResponse(any());
     }
 }
