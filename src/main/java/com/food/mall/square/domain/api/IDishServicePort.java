@@ -7,4 +7,6 @@ public interface IDishServicePort {
     DishModel createDish(DishModel dishModel);
 
     DishModel updateDish(Long id, DishModel dishChanges);
+
+    DishModel changeDishStatus(Long id, Boolean active);
 }

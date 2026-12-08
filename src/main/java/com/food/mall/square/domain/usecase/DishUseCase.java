@@ -48,6 +48,14 @@ public class DishUseCase implements IDishServicePort {
         return dishPersistence.updateDish(currentDish);
     }
 
+    @Override
+    public DishModel changeDishStatus(Long id, Boolean active) {
+        DishModel currentDish = dishPersistence.getDishById(id);
+        validateIsRestaurantOwner(currentDish.getRestaurant());
+        currentDish.setActive(active);
+        return dishPersistence.updateDish(currentDish);
+    }
+
     // Only the owner of the restaurant can create or modify its dishes
     private void validateIsRestaurantOwner(RestaurantModel restaurant) {
         if (!authenticatedUser.getAuthenticatedUserId().equals(restaurant.getOwnerId())) {
