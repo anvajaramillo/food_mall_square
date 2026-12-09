@@ -19,7 +19,7 @@ public enum OrderStatus {
     // Built once when the class is loaded.
     // The static block runs after all constants exist, so forward references are not a problem.
     public static final Set<OrderStatus> IN_PROGRESS_STATUSES = Collections.unmodifiableSet(EnumSet.of(PENDING, IN_PREPARATION, READY));
-    public static final Set<OrderStatus> FINAL_STATUSES = Collections.unmodifiableSet(EnumSet.of(IN_PREPARATION, READY));
+    public static final Set<OrderStatus> FINAL_STATUSES = Collections.unmodifiableSet(EnumSet.of(DELIVERED, CANCELLED));
     private static final Map<OrderStatus, Set<OrderStatus>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
 
     static {

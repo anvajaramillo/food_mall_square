@@ -45,6 +45,7 @@ class DishJpaAdapterTest {
     private static final Long CATEGORY_ID = 2L;
     private static final int PAGE_SIZE = 10;
     private static final Sort BY_NAME_IGNORE_CASE = Sort.by(Sort.Order.asc("name").ignoreCase());
+    private static final List<Long> REQUESTED_DISH_IDS = List.of(1L, 2L, 3L);
 
     @Mock
     private IDishMapper dishMapper;
@@ -207,6 +208,31 @@ class DishJpaAdapterTest {
 
         List<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurantAndCategory(
                 RESTAURANT_ID, CATEGORY_ID, 100, PAGE_SIZE);
+
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- Active dish ids by ids and restaurant ----------
+
+    @Test
+    void getActiveDishIdsByIdsAndRestaurantShouldReturnRepositoryIds() {
+        // dish 3 is missing, inactive or from another restaurant, so the query does not return it
+        List<Long> validIds = List.of(1L, 2L);
+        when(dishRepository.findActiveIdsByIdsAndRestaurant(REQUESTED_DISH_IDS, RESTAURANT_ID)).thenReturn(validIds);
+
+        List<Long> result = dishJpaAdapter.getActiveDishIdsByIdsAndRestaurant(REQUESTED_DISH_IDS, RESTAURANT_ID);
+
+        assertSame(validIds, result);
+        verify(dishRepository).findActiveIdsByIdsAndRestaurant(REQUESTED_DISH_IDS, RESTAURANT_ID);
+        // only ids are queried: no entity is loaded nor mapped
+        verify(dishMapper, never()).toModelList(any());
+    }
+
+    @Test
+    void getActiveDishIdsByIdsAndRestaurantShouldReturnEmptyListWhenNoDishIsValid() {
+        when(dishRepository.findActiveIdsByIdsAndRestaurant(REQUESTED_DISH_IDS, RESTAURANT_ID)).thenReturn(List.of());
+
+        List<Long> result = dishJpaAdapter.getActiveDishIdsByIdsAndRestaurant(REQUESTED_DISH_IDS, RESTAURANT_ID);
 
         assertTrue(result.isEmpty());
     }

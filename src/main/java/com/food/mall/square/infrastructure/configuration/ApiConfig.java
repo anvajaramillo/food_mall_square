@@ -4,6 +4,7 @@ import com.food.mall.square.domain.api.ICategoryServicePort;
 import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
+import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.ICategoryPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
@@ -19,9 +20,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.time.ZoneId;
 
 @Configuration
 public class ApiConfig {
+
+    private static final ZoneId ZONE_ID = ZoneId.of("America/Bogota");
 
     @Bean
     public IRestaurantServicePort restaurantUseCase(IUserWebClientPort userClient,
@@ -54,14 +58,18 @@ public class ApiConfig {
                                           IDishServicePort dishService,
                                           IRestaurantServicePort restaurantService,
                                           IAuthenticatedUserPort authenticatedUser,
-                                          Clock clock) {
-        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser, clock);
+                                          DateUtil dateUtil) {
+        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser, dateUtil);
     }
 
-    // Injected so tests can fix the current date and time
     @Bean
     public Clock clock() {
-        return Clock.systemDefaultZone();
+        return Clock.system(ZONE_ID);
+    }
+
+    @Bean
+    public DateUtil dateUtil(Clock clock) {
+        return new DateUtil(clock);
     }
 
 }

@@ -3,6 +3,7 @@ package com.food.mall.square.domain.usecase;
 import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
+import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderDishModel;
@@ -25,18 +26,18 @@ public class OrderUseCase implements IOrderServicePort {
     private final IDishServicePort dishService;
     private final IRestaurantServicePort restaurantService;
     private final IAuthenticatedUserPort authenticatedUser;
-    private final Clock clock;
+    private final DateUtil dateUtil;
 
     public OrderUseCase(IOrderPersistencePort orderPersistence,
                         IDishServicePort dishService,
                         IRestaurantServicePort restaurantService,
                         IAuthenticatedUserPort authenticatedUser,
-                        Clock clock) {
+                        DateUtil dateUtil) {
         this.orderPersistence = orderPersistence;
         this.dishService = dishService;
         this.restaurantService = restaurantService;
         this.authenticatedUser = authenticatedUser;
-        this.clock = clock;
+        this.dateUtil = dateUtil;
     }
 
     @Override
@@ -51,7 +52,7 @@ public class OrderUseCase implements IOrderServicePort {
         order.setClientId(clientId);
         order.setRestaurant(restaurant);
         order.setStatus(OrderStatus.PENDING);
-        order.setDateTime(LocalDateTime.now(clock));
+        order.setDateTime(dateUtil.now());
         // the chef is assigned later, when an employee takes the order
         order.setChefId(null);
         return orderPersistence.createOrder(order);

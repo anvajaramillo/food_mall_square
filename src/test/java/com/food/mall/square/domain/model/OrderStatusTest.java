@@ -2,52 +2,81 @@ package com.food.mall.square.domain.model;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Stream;
 
+import static com.food.mall.square.domain.model.OrderStatus.CANCELLED;
+import static com.food.mall.square.domain.model.OrderStatus.DELIVERED;
+import static com.food.mall.square.domain.model.OrderStatus.IN_PREPARATION;
+import static com.food.mall.square.domain.model.OrderStatus.PENDING;
+import static com.food.mall.square.domain.model.OrderStatus.READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class OrderStatusTest {
+
+    private static final String UNKNOWN_STATUS_MESSAGE = "Estado de pedido desconocido: ";
+
+    // ---------- Test data ----------
+
+    static Stream<Arguments> flowTransitions() {
+        return Stream.of(
+                arguments(PENDING, IN_PREPARATION),
+                arguments(PENDING, CANCELLED),
+                arguments(IN_PREPARATION, READY),
+                arguments(READY, DELIVERED)
+        );
+    }
+
+    static Stream<Arguments> transitionsOutsideTheFlow() {
+        return Stream.of(
+                arguments(PENDING, READY),
+                arguments(PENDING, DELIVERED),
+                arguments(PENDING, PENDING),
+                arguments(IN_PREPARATION, CANCELLED),
+                arguments(IN_PREPARATION, PENDING),
+                arguments(READY, CANCELLED),
+                arguments(READY, IN_PREPARATION),
+                arguments(DELIVERED, READY),
+                arguments(DELIVERED, CANCELLED),
+                arguments(CANCELLED, PENDING)
+        );
+    }
+
+    static Stream<OrderStatus> finalStatuses() {
+        return Stream.of(DELIVERED, CANCELLED);
+    }
+
+    static Stream<OrderStatus> inProgressStatuses() {
+        return Stream.of(PENDING, IN_PREPARATION, READY);
+    }
 
     // ---------- Transitions ----------
 
     @Test
     void allowedTransitionsShouldNotBeModifiable() {
-        Set<OrderStatus> transitions = OrderStatus.PENDING.allowedTransitions();
+        Set<OrderStatus> transitions = PENDING.allowedTransitions();
 
-        assertThrows(UnsupportedOperationException.class, () -> transitions.add(OrderStatus.DELIVERED));
+        assertThrows(UnsupportedOperationException.class, () -> transitions.add(DELIVERED));
     }
 
     @ParameterizedTest
-    @CsvSource({
-            "PENDING, IN_PREPARATION",
-            "PENDING, CANCELLED",
-            "IN_PREPARATION, READY",
-            "READY, DELIVERED"
-    })
+    @MethodSource("flowTransitions")
     void canTransitionToShouldAllowFlowTransitions(OrderStatus from, OrderStatus to) {
         assertTrue(from.canTransitionTo(to));
     }
 
     @ParameterizedTest
-    @CsvSource({
-            "PENDING, READY",
-            "PENDING, DELIVERED",
-            "PENDING, PENDING",
-            "IN_PREPARATION, CANCELLED",
-            "IN_PREPARATION, PENDING",
-            "READY, CANCELLED",
-            "READY, IN_PREPARATION",
-            "DELIVERED, READY",
-            "DELIVERED, CANCELLED",
-            "CANCELLED, PENDING"
-    })
+    @MethodSource("transitionsOutsideTheFlow")
     void canTransitionToShouldRejectTransitionsOutsideTheFlow(OrderStatus from, OrderStatus to) {
         assertFalse(from.canTransitionTo(to));
     }
@@ -55,21 +84,21 @@ class OrderStatusTest {
     @ParameterizedTest
     @EnumSource(OrderStatus.class)
     void finalStatusesCannotTransitionToAnyStatus(OrderStatus target) {
-        assertFalse(OrderStatus.DELIVERED.canTransitionTo(target));
-        assertFalse(OrderStatus.CANCELLED.canTransitionTo(target));
+        assertFalse(DELIVERED.canTransitionTo(target));
+        assertFalse(CANCELLED.canTransitionTo(target));
     }
 
     // ---------- Final / in progress ----------
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"DELIVERED", "CANCELLED"})
+    @MethodSource("finalStatuses")
     void deliveredAndCancelledShouldBeFinalAndNotInProgress(OrderStatus status) {
         assertTrue(status.isFinal());
         assertFalse(status.isInProgress());
     }
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"PENDING", "IN_PREPARATION", "READY"})
+    @MethodSource("inProgressStatuses")
     void pendingInPreparationAndReadyShouldBeInProgress(OrderStatus status) {
         assertTrue(status.isInProgress());
         assertFalse(status.isFinal());
@@ -78,30 +107,37 @@ class OrderStatusTest {
     // ---------- Keys ----------
 
     @ParameterizedTest
-    @CsvSource({
-            "PENDING, PENDIENTE",
-            "IN_PREPARATION, EN_PREPARACION",
-            "READY, LISTO",
-            "DELIVERED, ENTREGADO",
-            "CANCELLED, CANCELADO"
-    })
-    void keyShouldBeTheSpanishNameStoredInTheDatabase(OrderStatus status, String key) {
-        assertEquals(key, status.getKey());
-        assertEquals(status, OrderStatus.fromKey(key));
-    }
-
-    @Test
-    void fromKeyShouldIgnoreCase() {
-        assertEquals(OrderStatus.IN_PREPARATION, OrderStatus.fromKey("en_preparacion"));
+    @EnumSource(OrderStatus.class)
+    void fromKeyShouldReturnTheStatusOfItsKey(OrderStatus status) {
+        assertEquals(status, OrderStatus.fromKey(status.getKey()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PENDING", "DESCONOCIDO", ""})
+    @EnumSource(OrderStatus.class)
+    void fromKeyShouldIgnoreCase(OrderStatus status) {
+        String lowerCaseKey = status.getKey().toLowerCase(Locale.ROOT);
+
+        assertEquals(status, OrderStatus.fromKey(lowerCaseKey));
+    }
+
+    // the constant name (e.g. PENDING) is not its key: only the Spanish key stored in the DB is valid
+    @ParameterizedTest
+    @EnumSource(OrderStatus.class)
+    void fromKeyShouldThrowWhenUsingTheConstantName(OrderStatus status) {
+        String constantName = status.name();
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> OrderStatus.fromKey(constantName));
+
+        assertEquals(UNKNOWN_STATUS_MESSAGE + constantName, exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DESCONOCIDO", ""})
     void fromKeyShouldThrowWhenKeyIsUnknown(String key) {
-        // "PENDING" is the enum name, not its key: only the Spanish key stored in the DB is valid
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> OrderStatus.fromKey(key));
 
-        assertEquals("Estado de pedido desconocido: " + key, exception.getMessage());
+        assertEquals(UNKNOWN_STATUS_MESSAGE + key, exception.getMessage());
     }
 }

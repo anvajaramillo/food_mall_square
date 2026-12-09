@@ -1,0 +1,184 @@
+package com.food.mall.square.domain.usecase;
+
+import com.food.mall.square.domain.api.IDishServicePort;
+import com.food.mall.square.domain.api.IRestaurantServicePort;
+import com.food.mall.square.domain.commonutil.DateUtil;
+import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.OrderInProgressException;
+import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.OrderDishModel;
+import com.food.mall.square.domain.model.OrderModel;
+import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.RestaurantModel;
+import com.food.mall.square.domain.model.builder.OrderDishModelTestBuilder;
+import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
+import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
+import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
+import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OrderUseCaseTest {
+
+    private static final Long CLIENT_ID = 3L;
+    private static final Long DISH_ID = 1L;
+    private static final Long SECOND_DISH_ID = 5L;
+    private static final String ORDER_IN_PROGRESS_MESSAGE = "Ya tienes un pedido en proceso";
+    private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE =
+            "Uno o más platos no existen o no pertenecen a este restaurante";
+
+    // Date returned by the mocked DateUtil: predictable in every run
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
+
+    @Mock
+    private IOrderPersistencePort orderPersistence;
+    @Mock
+    private IDishServicePort dishService;
+    @Mock
+    private IRestaurantServicePort restaurantService;
+    @Mock
+    private IAuthenticatedUserPort authenticatedUser;
+    @Mock
+    private DateUtil dateUtil;
+    @InjectMocks
+    private OrderUseCase orderUseCase;
+
+    // The use case mutates the order, so each test gets fresh instances
+    private final RestaurantModel restaurant = RestaurantModelTestBuilder.aRestaurant().build();
+    private final OrderModel requestedOrder = OrderModelTestBuilder.aRequestedOrder().build();
+    private final OrderModel savedOrder = OrderModelTestBuilder.anOrder().build();
+    private final OrderModel twoDishesOrder = OrderModelTestBuilder.aRequestedOrder()
+            .withDishes(List.of(
+                    OrderDishModelTestBuilder.aRequestedOrderDish().build(),
+                    OrderDishModelTestBuilder.aRequestedOrderDish()
+                            .withDish(DishModel.builder().id(SECOND_DISH_ID).build())
+                            .withQuantity(1)
+                            .build()))
+            .build();
+
+    // ---------- Create order ----------
+
+    @Test
+    void createOrderShouldCompleteOrderAndPersistIt() {
+        givenValidOrder();
+        when(orderPersistence.createOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        OrderModel result = orderUseCase.createOrder(requestedOrder);
+
+        assertSame(savedOrder, result);
+
+        ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
+        verify(orderPersistence).createOrder(captor.capture());
+        OrderModel persisted = captor.getValue();
+        assertEquals(CLIENT_ID, persisted.getClientId());
+        assertSame(restaurant, persisted.getRestaurant());
+        assertEquals(OrderStatus.PENDING, persisted.getStatus());
+        assertEquals(NOW, persisted.getDateTime());
+        assertNull(persisted.getChefId());
+        assertThat(persisted.getDishes())
+                .extracting(orderDish -> orderDish.getDish().getId(), OrderDishModel::getQuantity)
+                .containsExactly(tuple(DISH_ID, OrderDishModelTestBuilder.anOrderDish().build().getQuantity()));
+    }
+
+    @Test
+    void createOrderShouldRunValidationsInOrderBeforePersisting() {
+        givenValidOrder();
+        when(orderPersistence.createOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        orderUseCase.createOrder(requestedOrder);
+
+        // restaurant, then dishes, then the client's order in progress, and only then persist
+        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService, dishService);
+        order.verify(authenticatedUser).getAuthenticatedUserId();
+        order.verify(restaurantService).getRestaurantById(restaurant.getId());
+        order.verify(dishService).getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID), restaurant.getId());
+        order.verify(orderPersistence).existsOrderInProgressByClientId(CLIENT_ID);
+        order.verify(orderPersistence).createOrder(any(OrderModel.class));
+    }
+
+    // ---------- Order in progress ----------
+
+    @Test
+    void createOrderShouldThrowOrderInProgressExceptionWhenClientHasAnOrderInProgress() {
+        givenValidDishes();
+        when(orderPersistence.existsOrderInProgressByClientId(CLIENT_ID)).thenReturn(true);
+
+        OrderInProgressException exception = assertThrows(OrderInProgressException.class,
+                () -> orderUseCase.createOrder(requestedOrder));
+
+        assertEquals(ORDER_IN_PROGRESS_MESSAGE, exception.getMessage());
+        verify(orderPersistence, never()).createOrder(any());
+    }
+
+    // ---------- Restaurant ----------
+
+    @Test
+    void createOrderShouldPropagateExceptionWhenRestaurantDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("restaurant not found");
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+        when(restaurantService.getRestaurantById(restaurant.getId())).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> orderUseCase.createOrder(requestedOrder));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(dishService, orderPersistence);
+    }
+
+    // ---------- Dishes ----------
+
+    @Test
+    void createOrderShouldThrowWhenSomeDishIsNotAvailableInTheRestaurant() {
+        // two dishes requested, only one is valid (missing, inactive or from another restaurant)
+        givenRestaurantExists();
+        when(dishService.getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID, SECOND_DISH_ID), restaurant.getId()))
+                .thenReturn(List.of(DISH_ID));
+
+        DishNotFoundInRestaurantException exception = assertThrows(DishNotFoundInRestaurantException.class,
+                () -> orderUseCase.createOrder(twoDishesOrder));
+
+        assertEquals(DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE, exception.getMessage());
+        verifyNoInteractions(orderPersistence);
+    }
+
+    // ---------- Helpers ----------
+
+    private void givenRestaurantExists() {
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+        when(restaurantService.getRestaurantById(restaurant.getId())).thenReturn(restaurant);
+    }
+
+    private void givenValidDishes() {
+        givenRestaurantExists();
+        when(dishService.getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID), restaurant.getId()))
+                .thenReturn(List.of(DISH_ID));
+    }
+
+    private void givenValidOrder() {
+        givenValidDishes();
+        when(orderPersistence.existsOrderInProgressByClientId(CLIENT_ID)).thenReturn(false);
+        when(dateUtil.now()).thenReturn(NOW);
+    }
+}

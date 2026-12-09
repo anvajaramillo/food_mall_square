@@ -1,0 +1,113 @@
+package com.food.mall.square.infrastructure.out.jpa.adapter;
+
+import com.food.mall.square.domain.model.OrderModel;
+import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
+import com.food.mall.square.infrastructure.out.jpa.entity.OrderEntity;
+import com.food.mall.square.infrastructure.out.jpa.entity.builder.OrderEntityTestBuilder;
+import com.food.mall.square.infrastructure.out.jpa.mapper.IOrderMapper;
+import com.food.mall.square.infrastructure.out.jpa.repository.IOrderRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.InOrder;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import java.util.Collection;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OrderJpaAdapterTest {
+
+    private static final Long GENERATED_ID = 1L;
+    private static final Long CLIENT_ID = 3L;
+    private static final Set<OrderStatus> EXPECTED_IN_PROGRESS_STATUSES =
+            Set.of(OrderStatus.PENDING, OrderStatus.IN_PREPARATION, OrderStatus.READY);
+
+    @Mock
+    private IOrderRepository orderRepository;
+    @Mock
+    private IOrderMapper orderMapper;
+    @InjectMocks
+    private OrderJpaAdapter orderJpaAdapter;
+
+    @Captor
+    private ArgumentCaptor<Collection<OrderStatus>> statusesCaptor;
+
+    // Order ready to persist: client, date and status already set by the use case
+    private static final OrderModel orderToSave = OrderModelTestBuilder.anOrder().withId(null).build();
+    private static final OrderModel savedOrder = OrderModelTestBuilder.anOrder().withId(GENERATED_ID).build();
+    private static final OrderEntity entityToSave = OrderEntityTestBuilder.aNewOrder().build();
+    private static final OrderEntity savedEntity = OrderEntityTestBuilder.anOrder().withId(GENERATED_ID).build();
+
+    // ---------- Create order ----------
+
+    @Test
+    void createOrderShouldSaveAndReturnMappedModel() {
+        when(orderMapper.toEntity(orderToSave)).thenReturn(entityToSave);
+        when(orderRepository.save(entityToSave)).thenReturn(savedEntity);
+        when(orderMapper.toModel(savedEntity)).thenReturn(savedOrder);
+
+        OrderModel result = orderJpaAdapter.createOrder(orderToSave);
+
+        assertSame(savedOrder, result);
+        assertEquals(GENERATED_ID, result.getId());
+
+        // Verifies the flow: model -> entity -> save (cascades to the lines) -> model
+        InOrder order = inOrder(orderMapper, orderRepository);
+        order.verify(orderMapper).toEntity(orderToSave);
+        order.verify(orderRepository).save(entityToSave);
+        order.verify(orderMapper).toModel(savedEntity);
+    }
+
+    @Test
+    void createOrderShouldPropagateExceptionWhenSaveFails() {
+        // e.g. the partial unique index rejects a second order in progress for the same client
+        when(orderMapper.toEntity(orderToSave)).thenReturn(entityToSave);
+        when(orderRepository.save(entityToSave))
+                .thenThrow(new DataIntegrityViolationException("commands_client_in_progress_uk"));
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> orderJpaAdapter.createOrder(orderToSave));
+
+        verify(orderMapper, never()).toModel(any());
+    }
+
+    // ---------- Order in progress ----------
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void existsOrderInProgressByClientIdShouldReturnRepositoryResult(boolean exists) {
+        when(orderRepository.existsByClientIdAndStatusIn(eq(CLIENT_ID), anyCollection())).thenReturn(exists);
+
+        assertEquals(exists, orderJpaAdapter.existsOrderInProgressByClientId(CLIENT_ID));
+    }
+
+    @Test
+    void existsOrderInProgressByClientIdShouldQueryOnlyNonFinalStatuses() {
+        when(orderRepository.existsByClientIdAndStatusIn(eq(CLIENT_ID), anyCollection())).thenReturn(false);
+
+        orderJpaAdapter.existsOrderInProgressByClientId(CLIENT_ID);
+
+        // PENDING must be included: a just-created order already blocks a new one
+        verify(orderRepository).existsByClientIdAndStatusIn(eq(CLIENT_ID), statusesCaptor.capture());
+        assertEquals(EXPECTED_IN_PROGRESS_STATUSES, Set.copyOf(statusesCaptor.getValue()));
+    }
+}

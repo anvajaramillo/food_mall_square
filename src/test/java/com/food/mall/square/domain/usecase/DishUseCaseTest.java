@@ -330,6 +330,19 @@ class DishUseCaseTest {
         verifyNoInteractions(dishPersistence);
     }
 
+    // ---------- Active dish ids (used by orders) ----------
+
+    @Test
+    void getActiveDishIdsByIdsAndRestaurantShouldDelegateToPersistence() {
+        List<Long> requestedIds = List.of(1L, 2L, 3L);
+        List<Long> validIds = List.of(1L, 2L);
+        when(dishPersistence.getActiveDishIdsByIdsAndRestaurant(requestedIds, RESTAURANT_ID)).thenReturn(validIds);
+
+        List<Long> result = dishUseCase.getActiveDishIdsByIdsAndRestaurant(requestedIds, RESTAURANT_ID);
+
+        assertSame(validIds, result);
+    }
+
     // ---------- Helpers ----------
 
     private void givenDbDishOwnedByAuthenticatedUser() {
