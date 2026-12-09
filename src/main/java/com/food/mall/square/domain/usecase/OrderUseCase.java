@@ -13,8 +13,6 @@ import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 
 public class OrderUseCase implements IOrderServicePort {
