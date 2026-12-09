@@ -15,4 +15,6 @@ public interface IDishPersistencePort {
     List<DishModel> getActiveDishesByRestaurant(Long restaurantId, int page, int size);
 
     List<DishModel> getActiveDishesByRestaurantAndCategory(Long restaurantId, Long categoryId, int page, int size);
+
+    List<Long> getActiveDishIdsByIdsAndRestaurant(List<Long> ids, Long restaurantId);
 }

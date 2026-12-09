@@ -56,4 +56,9 @@ public class DishJpaAdapter implements IDishPersistencePort {
         return dishMapper.toModelList(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(
                 restaurantId, categoryId, PageRequest.of(page - 1, size, byName)));
     }
+
+    @Override
+    public List<Long> getActiveDishIdsByIdsAndRestaurant(List<Long> ids, Long restaurantId) {
+        return dishRepository.findActiveIdsByIdsAndRestaurant(ids, restaurantId);
+    }
 }

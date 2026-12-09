@@ -1,8 +1,10 @@
 package com.food.mall.square.infrastructure.exceptionhandler;
 
+import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
+import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
@@ -62,7 +64,8 @@ public class ControllerAdvisor {
     @ExceptionHandler({RestaurantNotFoundException.class,
             CategoryNotFoundException.class,
             InvalidUserException.class,
-            DishNotFoundException.class})
+            DishNotFoundException.class,
+            DishNotFoundInRestaurantException.class})
     public ResponseEntity<ErrorResponse> resourceNotFound(RuntimeException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
     }
@@ -125,6 +128,12 @@ public class ControllerAdvisor {
                 .forEach(error -> errors.putIfAbsent(
                         result.getMethodParameter().getParameterName(), error.getDefaultMessage())));
         return build(HttpStatus.BAD_REQUEST, VALIDATION_ERROR_MESSAGE, errors);
+    }
+
+    // 409: the client already has an order that is not in a final status
+    @ExceptionHandler(OrderInProgressException.class)
+    public ResponseEntity<ErrorResponse> handleOrderInProgress(OrderInProgressException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, Map<String, String> errors) {

@@ -87,4 +87,9 @@ public class DishUseCase implements IDishServicePort {
         CategoryModel category = categoryService.getCategoryByName(categoryName);
         return dishPersistence.getActiveDishesByRestaurantAndCategory(restaurantId, category.getId(), page, size);
     }
+
+    @Override
+    public List<Long> getActiveDishIdsByIdsAndRestaurant(List<Long> ids, Long restaurantId) {
+        return dishPersistence.getActiveDishIdsByIdsAndRestaurant(ids, restaurantId);
+    }
 }

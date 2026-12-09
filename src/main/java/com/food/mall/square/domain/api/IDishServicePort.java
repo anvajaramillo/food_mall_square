@@ -13,4 +13,6 @@ public interface IDishServicePort {
     DishModel changeDishStatus(Long id, Boolean active);
 
     List<DishModel> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size);
+
+    List<Long> getActiveDishIdsByIdsAndRestaurant(List<Long> ids, Long restaurantId);
 }
