@@ -11,7 +11,6 @@ import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 
-import java.util.List;
 import java.util.Optional;
 
 public class RestaurantUseCase implements IRestaurantServicePort {
