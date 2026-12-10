@@ -9,12 +9,14 @@ import com.food.mall.square.domain.model.UserModel;
 import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
 import com.food.mall.square.domain.model.builder.UserModelTestBuilder;
 import com.food.mall.square.domain.security.SecurityRoleService;
+import com.food.mall.square.domain.spi.persistence.IRestaurantEmployeePersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -44,11 +46,15 @@ class RestaurantUseCaseTest {
     private static final String RESTAURANT_NIT = "900123456";
     private static final int PAGE = 1;
     private static final int PAGE_SIZE = 10;
+    private static final Long EMPLOYEE_ID = 4L;
+    private static final Long RESTAURANT_ID = 15L;
 
     @Mock
     private IUserWebClientPort userClient;
     @Mock
     private IRestaurantPersistencePort restaurantPersistence;
+    @Mock
+    private IRestaurantEmployeePersistencePort restaurantEmployeePersistence;
     @Spy
     private SecurityRoleService securityRoleService;
     @InjectMocks
@@ -155,5 +161,18 @@ class RestaurantUseCaseTest {
 
         assertSame(createdRestaurant, result);
         verifyNoInteractions(userClient);
+    }
+
+    // ---------- Restaurant employees ----------
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void isEmployeeOfRestaurantShouldDelegateToPersistence(boolean isBelonged) {
+        when(restaurantEmployeePersistence.isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID)).thenReturn(isBelonged);
+
+        assertEquals(isBelonged, restaurantUseCase.isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID));
+
+        verify(restaurantEmployeePersistence).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
+        verifyNoInteractions(userClient, restaurantPersistence);
     }
 }

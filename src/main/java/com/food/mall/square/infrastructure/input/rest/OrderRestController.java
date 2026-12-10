@@ -23,13 +23,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import static org.hibernate.dialect.SybaseASEDialect.MAX_PAGE_SIZE;
-
 @RestController
 @RequestMapping("/api/v1/orders")
 @AllArgsConstructor
 @Tag(name = "Pedidos", description = "Gestión de los pedidos de los clientes")
 public class OrderRestController {
+
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final IOrderHandler orderHandler;
 

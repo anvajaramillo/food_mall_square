@@ -4,22 +4,35 @@ import com.food.mall.square.application.dto.builder.request.OrderRequestDtoTestB
 import com.food.mall.square.application.dto.builder.response.OrderResponseDtoTestBuilder;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.impl.OrderHandler;
 import com.food.mall.square.application.mapper.IOrderDtoMapper;
 import com.food.mall.square.domain.api.IOrderServicePort;
+import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderModel;
+import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +52,14 @@ class OrderHandlerTest {
     private static final OrderModel mappedOrder = OrderModelTestBuilder.aRequestedOrder().build();
     private static final OrderModel createdOrder = OrderModelTestBuilder.anOrder().build();
     private static final OrderResponseDto response = OrderResponseDtoTestBuilder.anOrderResponse().build();
+
+    private static final Long RESTAURANT_ID = 15L;
+    private static final int PAGE = 1;
+    private static final int SIZE = 10;
+    private static final String UNKNOWN_STATUS = "FOO";
+    private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
+    private static final List<OrderModel> orders = List.of(OrderModelTestBuilder.anOrder().build());
+    private static final PageModel<OrderModel> ordersPage = PageModel.of(orders, PAGE, SIZE, false);
 
     @Test
     void createOrderShouldMapRequestCallServiceAndReturnResponse() {
@@ -69,5 +90,62 @@ class OrderHandlerTest {
         assertSame(inProgress, thrown);
         // toResponse is overloaded (order and order line), so the type is explicit
         verify(orderDtoMapper, never()).toResponse(any(OrderModel.class));
+    }
+
+    // ---------- Orders by restaurant and status ----------
+
+    @ParameterizedTest
+    @EnumSource(OrderStatus.class)
+    void getOrdersShouldConvertStatusKeyCallServiceAndReturnPage(OrderStatus status) {
+        when(orderService.getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, PAGE, SIZE)).thenReturn(ordersPage);
+        // toPageResponse is a default method: the mock must run the real code to copy the pagination info
+        when(orderDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
+        when(orderDtoMapper.toResponseList(orders)).thenReturn(List.of(response));
+
+        PageResponseDto<OrderResponseDto> result =
+                orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, status.getKey(), PAGE, SIZE);
+
+        assertEquals(List.of(response), result.content());
+        assertEquals(PAGE, result.page());
+        assertEquals(SIZE, result.size());
+        assertEquals(orders.size(), result.numberOfElements());
+        assertTrue(result.first());
+        assertTrue(result.last());
+        verify(orderService).getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, PAGE, SIZE);
+    }
+
+    @Test
+    void getOrdersShouldAcceptTheStatusKeyInAnyCase() {
+        when(orderService.getOrdersByRestaurantAndStatus(RESTAURANT_ID, OrderStatus.PENDING, PAGE, SIZE))
+                .thenReturn(ordersPage);
+        when(orderDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
+        when(orderDtoMapper.toResponseList(orders)).thenReturn(List.of(response));
+
+        orderHandler.getOrdersByRestaurantAndStatus(
+                RESTAURANT_ID, OrderStatus.PENDING.getKey().toLowerCase(), PAGE, SIZE);
+
+        verify(orderService).getOrdersByRestaurantAndStatus(RESTAURANT_ID, OrderStatus.PENDING, PAGE, SIZE);
+    }
+
+    @Test
+    void getOrdersShouldThrowWhenStatusIsUnknownWithoutCallingService() {
+        assertThrows(IllegalArgumentException.class,
+                () -> orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, UNKNOWN_STATUS, PAGE, SIZE));
+
+        verify(orderService, never()).getOrdersByRestaurantAndStatus(anyLong(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getOrdersShouldPropagateExceptionAndNotMapResponse() {
+        NoRestaurantEmployeeException notEmployee = new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE);
+        when(orderService.getOrdersByRestaurantAndStatus(RESTAURANT_ID, OrderStatus.PENDING, PAGE, SIZE))
+                .thenThrow(notEmployee);
+
+        NoRestaurantEmployeeException thrown = assertThrowsExactly(NoRestaurantEmployeeException.class,
+                () -> orderHandler.getOrdersByRestaurantAndStatus(
+                        RESTAURANT_ID, OrderStatus.PENDING.getKey(), PAGE, SIZE));
+
+        assertSame(notEmployee, thrown);
+        verify(orderDtoMapper, never()).toPageResponse(any(), any());
     }
 }

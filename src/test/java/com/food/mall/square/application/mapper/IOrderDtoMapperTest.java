@@ -6,10 +6,12 @@ import com.food.mall.square.application.dto.request.OrderDishRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderDishResponseDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.domain.model.DishModel;
 import com.food.mall.square.domain.model.OrderDishModel;
 import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.OrderDishModelTestBuilder;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
 import org.junit.jupiter.api.Test;
@@ -59,7 +61,7 @@ class IOrderDtoMapperTest {
     // ---------- Model -> response ----------
 
     @Test
-    void toResponseShouldMapRestaurantIdStatusKeyAndDishes() {
+    void toResponseShouldMapAllFieldsStatusKeyAndDishesWithName() {
         OrderResponseDto expected = OrderResponseDtoTestBuilder.anOrderResponse().build();
 
         OrderResponseDto result = mapper.toResponse(OrderModelTestBuilder.anOrder().build());
@@ -79,7 +81,6 @@ class IOrderDtoMapperTest {
 
     @Test
     void toResponseShouldMapEveryDishByItsId() {
-        // after creating the order each line only carries the dish id
         OrderModel order = OrderModelTestBuilder.anOrder()
                 .withDishes(List.of(
                         OrderDishModelTestBuilder.anOrderDish().build(),
@@ -92,13 +93,63 @@ class IOrderDtoMapperTest {
         OrderResponseDto result = mapper.toResponse(order);
 
         assertThat(result.dishes()).containsExactly(
-                new OrderDishResponseDto(1L, 2),
-                new OrderDishResponseDto(5L, 1));
+                new OrderDishResponseDto(1L, OrderResponseDtoTestBuilder.DISH_NAME, 2),
+                new OrderDishResponseDto(5L, null, 1));
     }
 
     @Test
     void toResponseShouldReturnNullWhenOrderIsNull() {
         // cast needed: toResponse is overloaded for the order and for its lines
         assertThat(mapper.toResponse((OrderModel) null)).isNull();
+    }
+
+    @Test
+    void toResponseShouldMapClientAndChef() {
+        OrderModel order = OrderModelTestBuilder.anOrder().withClientId(7L).withChefId(4L).build();
+
+        OrderResponseDto result = mapper.toResponse(order);
+
+        assertThat(result)
+                .extracting(OrderResponseDto::clientId, OrderResponseDto::chefId)
+                .containsExactly(7L, 4L);
+    }
+
+    // ---------- List and page ----------
+
+    @Test
+    void toResponseListShouldMapEveryOrderKeepingTheOrder() {
+        List<OrderModel> orders = List.of(
+                OrderModelTestBuilder.anOrder().withId(1L).build(),
+                OrderModelTestBuilder.anOrder().withId(2L).withStatus(OrderStatus.READY).build());
+
+        assertThat(mapper.toResponseList(orders))
+                .extracting(OrderResponseDto::id, OrderResponseDto::status)
+                .containsExactly(
+                        tuple(1L, OrderStatus.PENDING.getKey()),
+                        tuple(2L, OrderStatus.READY.getKey()));
+    }
+
+    @Test
+    void toPageResponseShouldCopyPaginationInfoAndMapTheContent() {
+        PageModel<OrderModel> page = PageModel.of(List.of(OrderModelTestBuilder.anOrder().build()), 2, 10, true);
+
+        PageResponseDto<OrderResponseDto> result = mapper.toPageResponse(page, mapper::toResponseList);
+
+        assertThat(result)
+                .extracting(PageResponseDto::page, PageResponseDto::size, PageResponseDto::numberOfElements,
+                        PageResponseDto::first, PageResponseDto::last)
+                .containsExactly(2, 10, 1, false, false);
+        assertThat(result.content()).usingRecursiveComparison()
+                .isEqualTo(List.of(OrderResponseDtoTestBuilder.anOrderResponse().build()));
+    }
+
+    @Test
+    void toPageResponseShouldReturnEmptyContentWhenPageHasNoOrders() {
+        PageModel<OrderModel> page = PageModel.of(List.of(), 100, 10, false);
+
+        PageResponseDto<OrderResponseDto> result = mapper.toPageResponse(page, mapper::toResponseList);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.last()).isTrue();
     }
 }

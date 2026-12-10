@@ -3,7 +3,6 @@ package com.food.mall.square.domain.model.builder;
 import com.food.mall.square.domain.model.OrderDishModel;
 import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
-import com.food.mall.square.domain.model.RestaurantModel;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -18,7 +17,7 @@ public class OrderModelTestBuilder {
     private LocalDateTime dateTime = DATE_TIME;
     private OrderStatus status = OrderStatus.PENDING;
     private Long chefId = null;
-    private RestaurantModel restaurant = RestaurantModelTestBuilder.aRestaurant().build();
+    private Long restaurantId = RestaurantModelTestBuilder.aRestaurant().build().getId();
     private List<OrderDishModel> dishes = List.of(OrderDishModelTestBuilder.anOrderDish().build());
 
     private OrderModelTestBuilder() {
@@ -34,9 +33,6 @@ public class OrderModelTestBuilder {
                 .withClientId(null)
                 .withDateTime(null)
                 .withStatus(null)
-                .withRestaurant(RestaurantModel.builder()
-                        .id(RestaurantModelTestBuilder.aRestaurant().build().getId())
-                        .build())
                 .withDishes(List.of(OrderDishModelTestBuilder.aRequestedOrderDish().build()));
     }
 
@@ -65,8 +61,8 @@ public class OrderModelTestBuilder {
         return this;
     }
 
-    public OrderModelTestBuilder withRestaurant(RestaurantModel restaurant) {
-        this.restaurant = restaurant;
+    public OrderModelTestBuilder withRestaurantId(Long restaurantId) {
+        this.restaurantId = restaurantId;
         return this;
     }
 
@@ -82,7 +78,7 @@ public class OrderModelTestBuilder {
                 .dateTime(dateTime)
                 .status(status)
                 .chefId(chefId)
-                .restaurant(restaurant)
+                .restaurantId(restaurantId)
                 // mutable copy: the use case modifies the order lines
                 .dishes(dishes == null ? null : new ArrayList<>(dishes))
                 .build();

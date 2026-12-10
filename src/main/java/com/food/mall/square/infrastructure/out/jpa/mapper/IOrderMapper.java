@@ -14,7 +14,7 @@ import java.util.List;
 
 @Mapper(
         componentModel = "spring",
-        uses = {IRestaurantMapper.class, IDishMapper.class},
+        uses = {IDishMapper.class},
         unmappedTargetPolicy = ReportingPolicy.ERROR
 )
 public interface IOrderMapper {

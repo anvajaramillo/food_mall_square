@@ -4,11 +4,13 @@ import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.DishModel;
 import com.food.mall.square.domain.model.OrderDishModel;
 import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.builder.OrderDishModelTestBuilder;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
@@ -17,6 +19,8 @@ import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -33,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,6 +54,12 @@ class OrderUseCaseTest {
     private static final String ORDER_IN_PROGRESS_MESSAGE = "Ya tienes un pedido en proceso";
     private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE =
             "Uno o más platos no existen o no pertenecen a este restaurante";
+    private static final Long EMPLOYEE_ID = 4L;
+    private static final Long RESTAURANT_ID = 15L;
+    private static final OrderStatus STATUS = OrderStatus.PENDING;
+    private static final int PAGE = 1;
+    private static final int SIZE = 10;
+    private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
 
     // Date returned by the mocked DateUtil: predictable in every run
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
@@ -93,7 +105,7 @@ class OrderUseCaseTest {
         verify(orderPersistence).createOrder(captor.capture());
         OrderModel persisted = captor.getValue();
         assertEquals(CLIENT_ID, persisted.getClientId());
-        assertSame(restaurant, persisted.getRestaurant());
+        assertEquals(restaurant.getId(), persisted.getRestaurantId());
         assertEquals(OrderStatus.PENDING, persisted.getStatus());
         assertEquals(NOW, persisted.getDateTime());
         assertNull(persisted.getChefId());
@@ -163,6 +175,47 @@ class OrderUseCaseTest {
         verifyNoInteractions(orderPersistence);
     }
 
+    // ---------- Orders by restaurant and status ----------
+
+    @Test
+    void getOrdersShouldReturnPersistencePageWhenEmployeeBelongsToTheRestaurant() {
+        PageModel<OrderModel> page = PageModel.of(List.of(savedOrder), PAGE, SIZE, false);
+        givenEmployeeOfRestaurant(true);
+        when(orderPersistence.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE)).thenReturn(page);
+
+        PageModel<OrderModel> result = orderUseCase.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE);
+
+        InOrder order = inOrder(authenticatedUser, restaurantService, orderPersistence);
+        order.verify(authenticatedUser).getAuthenticatedUserId();
+        order.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
+        order.verify(orderPersistence).getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE);
+        assertSame(page, result);
+    }
+
+    @Test
+    void getOrdersShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
+        givenEmployeeOfRestaurant(false);
+
+        NoRestaurantEmployeeException exception = assertThrows(NoRestaurantEmployeeException.class,
+                () -> orderUseCase.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE));
+
+        assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
+        verify(orderPersistence, never()).getOrdersByRestaurantAndStatus(anyLong(), any(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(OrderStatus.class)
+    void getOrdersShouldPassStatusAndPaginationUnchangedToPersistence(OrderStatus status) {
+        givenEmployeeOfRestaurant(true);
+        when(orderPersistence.getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, 3, 20))
+                .thenReturn(PageModel.of(List.of(), 3, 20, false));
+
+        orderUseCase.getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, 3, 20);
+
+        // the page stays 1-based here: the adapter converts it
+        verify(orderPersistence).getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, 3, 20);
+    }
+
     // ---------- Helpers ----------
 
     private void givenRestaurantExists() {
@@ -180,5 +233,10 @@ class OrderUseCaseTest {
         givenValidDishes();
         when(orderPersistence.existsOrderInProgressByClientId(CLIENT_ID)).thenReturn(false);
         when(dateUtil.now()).thenReturn(NOW);
+    }
+
+    private void givenEmployeeOfRestaurant(boolean belongs) {
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
+        when(restaurantService.isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID)).thenReturn(belongs);
     }
 }

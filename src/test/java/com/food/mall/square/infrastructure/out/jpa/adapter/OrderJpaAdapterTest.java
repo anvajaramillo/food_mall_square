@@ -2,6 +2,7 @@ package com.food.mall.square.infrastructure.out.jpa.adapter;
 
 import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.OrderEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.builder.OrderEntityTestBuilder;
@@ -10,6 +11,7 @@ import com.food.mall.square.infrastructure.out.jpa.repository.IOrderRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -18,13 +20,20 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,6 +49,12 @@ class OrderJpaAdapterTest {
     private static final Long CLIENT_ID = 3L;
     private static final Set<OrderStatus> EXPECTED_IN_PROGRESS_STATUSES =
             Set.of(OrderStatus.PENDING, OrderStatus.IN_PREPARATION, OrderStatus.READY);
+
+    private static final Long RESTAURANT_ID = 1L;
+    private static final OrderStatus STATUS = OrderStatus.PENDING;
+    private static final int PAGE_SIZE = 10;
+    // oldest orders first
+    private static final Sort BY_DATE_TIME_ASC = Sort.by(Sort.Order.asc("dateTime"));
 
     @Mock
     private IOrderRepository orderRepository;
@@ -109,5 +124,61 @@ class OrderJpaAdapterTest {
         // PENDING must be included: a just-created order already blocks a new one
         verify(orderRepository).existsByClientIdAndStatusIn(eq(CLIENT_ID), statusesCaptor.capture());
         assertEquals(EXPECTED_IN_PROGRESS_STATUSES, Set.copyOf(statusesCaptor.getValue()));
+    }
+
+    // ---------- Orders by restaurant and status ----------
+
+    @ParameterizedTest
+    @CsvSource({"1, 0", "2, 1", "5, 4"})
+    void getOrdersByRestaurantAndStatusShouldRequestZeroBasedPageSortedByDateTime(int apiPage, int springPage) {
+        List<OrderEntity> entities = List.of(savedEntity);
+        List<OrderModel> models = List.of(savedOrder);
+        // PageRequest.equals compares page, size and sort; strict stubs fail on any mismatch
+        Pageable expectedPageable = PageRequest.of(springPage, PAGE_SIZE, BY_DATE_TIME_ASC);
+        when(orderRepository.findAllByRestaurantIdAndStatus(RESTAURANT_ID, STATUS, expectedPageable))
+                .thenReturn(new SliceImpl<>(entities, expectedPageable, false));
+        when(orderMapper.toModelList(entities)).thenReturn(models);
+
+        PageModel<OrderModel> result =
+                orderJpaAdapter.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, apiPage, PAGE_SIZE);
+
+        // the page info keeps the 1-based page of the API
+        assertEquals(models, result.getContent());
+        assertEquals(apiPage, result.getPage());
+        assertEquals(PAGE_SIZE, result.getSize());
+        assertEquals(models.size(), result.getNumberOfElements());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void getOrdersByRestaurantAndStatusShouldMarkLastPageFromSliceHasNext(boolean hasNext, boolean expectedLast) {
+        List<OrderEntity> entities = List.of(savedEntity);
+        Pageable pageable = PageRequest.of(0, PAGE_SIZE, BY_DATE_TIME_ASC);
+        when(orderRepository.findAllByRestaurantIdAndStatus(RESTAURANT_ID, STATUS, pageable))
+                .thenReturn(new SliceImpl<>(entities, pageable, hasNext));
+        when(orderMapper.toModelList(entities)).thenReturn(List.of(savedOrder));
+
+        PageModel<OrderModel> result =
+                orderJpaAdapter.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, 1, PAGE_SIZE);
+
+        assertTrue(result.isFirst());
+        assertEquals(expectedLast, result.isLast());
+    }
+
+    @Test
+    void getOrdersByRestaurantAndStatusShouldReturnEmptyLastPageWhenPageHasNoData() {
+        List<OrderEntity> noEntities = List.of();
+        Pageable pageable = PageRequest.of(99, PAGE_SIZE, BY_DATE_TIME_ASC);
+        when(orderRepository.findAllByRestaurantIdAndStatus(RESTAURANT_ID, STATUS, pageable))
+                .thenReturn(new SliceImpl<>(noEntities, pageable, false));
+        when(orderMapper.toModelList(noEntities)).thenReturn(List.of());
+
+        PageModel<OrderModel> result =
+                orderJpaAdapter.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, 100, PAGE_SIZE);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(0, result.getNumberOfElements());
+        assertFalse(result.isFirst());
+        assertTrue(result.isLast());
     }
 }

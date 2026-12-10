@@ -5,15 +5,19 @@ import com.food.mall.square.application.dto.builder.response.OrderResponseDtoTes
 import com.food.mall.square.application.dto.request.OrderDishRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IOrderHandler;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
+import com.food.mall.square.domain.model.OrderStatus;
 import com.food.mall.square.domain.model.Role;
 import com.food.mall.square.infrastructure.configuration.security.SecurityConfig;
 import com.food.mall.square.infrastructure.exceptionhandler.SecurityErrorHandler;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,10 +38,14 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,8 +57,10 @@ class OrderRestControllerTest {
 
     // package-private so it can be used in annotations
     static final String CLIENT = "CLIENT";
+    static final String EMPLOYEE = "EMPLOYEE";
 
     private static final String ORDERS_URL = "/api/v1/orders";
+    private static final String RESTAURANT_ORDERS_URL = ORDERS_URL + "/restaurants/{restaurantId}";
 
     private static final String VALIDATION_ERROR_MESSAGE = "La solicitud tiene datos inválidos";
     private static final String MALFORMED_REQUEST_MESSAGE = "El cuerpo de la solicitud no es válido o tiene un formato incorrecto";
@@ -72,13 +82,37 @@ class OrderRestControllerTest {
             "Uno o más platos no existen o no pertenecen a este restaurante";
     private static final String ORDER_IN_PROGRESS_MESSAGE = "Ya tienes un pedido en proceso";
 
+    private static final Long RESTAURANT_ID = 15L;
+    private static final String STATUS = OrderStatus.PENDING.getKey();
+    private static final int PAGE = 1;
+    private static final int SIZE = 10;
+    private static final String STATUS_PARAM = "status";
+    private static final String PAGE_PARAM = "page";
+    private static final String SIZE_PARAM = "size";
+    private static final String RESTAURANT_ID_PARAM = "restaurantId";
+    private static final String UNKNOWN_STATUS = "FOO";
+    private static final String UNKNOWN_STATUS_MESSAGE = "Estado de pedido desconocido: " + UNKNOWN_STATUS;
+    private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
+    private static final String PAGE_MIN_MESSAGE = "La página debe ser mayor o igual a 1";
+    private static final String SIZE_MIN_MESSAGE = "El tamaño de página debe ser mayor o igual a 1";
+    private static final String SIZE_MAX_MESSAGE = "El tamaño de página no puede ser mayor a 50";
+    private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
+    private static final String INVALID_PARAMETER_FORMAT_MESSAGE = "El parámetro '%s' no tiene un formato válido";
+    private static final OrderResponseDto LISTED_ORDER = OrderResponseDtoTestBuilder.anOrderResponse()
+            .withRestaurantId(RESTAURANT_ID)
+            .build();
+    private static final PageResponseDto<OrderResponseDto> ORDERS_PAGE =
+            new PageResponseDto<>(List.of(LISTED_ORDER), PAGE, SIZE, 1, true, false);
+    private static final PageResponseDto<OrderResponseDto> EMPTY_PAGE =
+            new PageResponseDto<>(List.of(), 100, SIZE, 0, false, true);
+
     // Token values: the JwtDecoder is mocked, so the text itself is never verified
     private static final String INVALID_TOKEN = "invalid.jwt.token";
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String TEST_USER = "user";
 
     private static final String VALID_JSON = OrderRequestDtoTestBuilder.anOrderRequest().toJson();
-    private static final OrderResponseDto DEFAULT_RESPONSE = OrderResponseDtoTestBuilder.anOrderResponse().build();
+    private static final OrderResponseDto DEFAULT_RESPONSE = OrderResponseDtoTestBuilder.aCreatedOrderResponse().build();
 
     @Autowired
     private MockMvc mockMvc;
@@ -141,8 +175,10 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.dishes.length()").value(1))
                 .andExpect(jsonPath("$.dishes[0].dishId").value(DEFAULT_RESPONSE.dishes().getFirst().dishId()))
                 .andExpect(jsonPath("$.dishes[0].quantity").value(DEFAULT_RESPONSE.dishes().getFirst().quantity()))
-                // the client comes from the token, it is never part of the response
-                .andExpect(jsonPath("$.clientId").doesNotExist());
+                // the client comes from the token and is returned in the response
+                .andExpect(jsonPath("$.clientId").value(DEFAULT_RESPONSE.clientId()))
+                // no chef yet: null fields are omitted
+                .andExpect(jsonPath("$.chefId").doesNotExist());
 
         // the JSON body reaches the handler as the same DTO
         verify(orderHandler).createOrder(OrderRequestDtoTestBuilder.anOrderRequest().build());
@@ -332,6 +368,206 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
+    // ========== List orders by restaurant and status ==========
+
+    // ---------- Security ----------
+
+    @Test
+    @WithAnonymousUser
+    void getOrdersShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, SIZE)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = EMPLOYEE, mode = EnumSource.Mode.EXCLUDE)
+    void getOrdersShouldReturnForbiddenWhenUserIsNotEmployee(Role role) throws Exception {
+        mockMvc.perform(getOrdersRequest(RESTAURANT_ID, STATUS, PAGE, SIZE)
+                        .with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    // ---------- Success ----------
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnOrdersWithAllTheirFields() throws Exception {
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE)).thenReturn(ORDERS_PAGE);
+
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, SIZE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(LISTED_ORDER.id()))
+                .andExpect(jsonPath("$.content[0].restaurantId").value(LISTED_ORDER.restaurantId()))
+                .andExpect(jsonPath("$.content[0].clientId").value(LISTED_ORDER.clientId()))
+                .andExpect(jsonPath("$.content[0].status").value(LISTED_ORDER.status()))
+                .andExpect(jsonPath("$.content[0].dateTime").value(LISTED_ORDER.dateTime().toString()))
+                .andExpect(jsonPath("$.content[0].dishes[0].dishId").value(LISTED_ORDER.dishes().getFirst().dishId()))
+                .andExpect(jsonPath("$.content[0].dishes[0].dishName").value(LISTED_ORDER.dishes().getFirst().dishName()))
+                .andExpect(jsonPath("$.content[0].dishes[0].quantity").value(LISTED_ORDER.dishes().getFirst().quantity()))
+                // nobody has taken the order yet: the chef is omitted
+                .andExpect(jsonPath("$.content[0].chefId").doesNotExist())
+                .andExpect(jsonPath("$.page").value(ORDERS_PAGE.page()))
+                .andExpect(jsonPath("$.size").value(ORDERS_PAGE.size()))
+                .andExpect(jsonPath("$.numberOfElements").value(ORDERS_PAGE.numberOfElements()))
+                .andExpect(jsonPath("$.first").value(ORDERS_PAGE.first()))
+                .andExpect(jsonPath("$.last").value(ORDERS_PAGE.last()));
+
+        verify(orderHandler).getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(OrderStatus.class)
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldPassTheStatusKeyToTheHandler(OrderStatus orderStatus) throws Exception {
+        // the controller does not convert the key: the handler does
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, orderStatus.getKey(), 2, 5))
+                .thenReturn(EMPTY_PAGE);
+
+        performGetOrders(RESTAURANT_ID, orderStatus.getKey(), 2, 5)
+                .andExpect(status().isOk());
+
+        verify(orderHandler).getOrdersByRestaurantAndStatus(RESTAURANT_ID, orderStatus.getKey(), 2, 5);
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnEmptyContentWhenThereAreNoOrders() throws Exception {
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, 100, SIZE)).thenReturn(EMPTY_PAGE);
+
+        performGetOrders(RESTAURANT_ID, STATUS, 100, SIZE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.numberOfElements").value(0))
+                .andExpect(jsonPath("$.last").value(true));
+    }
+
+    // ---------- Business errors ----------
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnForbiddenWhenEmployeeDoesNotWorkInTheRestaurant() throws Exception {
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE))
+                .thenThrow(new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE));
+
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, SIZE)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(NO_RESTAURANT_EMPLOYEE_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenStatusIsUnknown() throws Exception {
+        // OrderStatus.fromKey throws IllegalArgumentException in the handler
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, UNKNOWN_STATUS, PAGE, SIZE))
+                .thenThrow(new IllegalArgumentException(UNKNOWN_STATUS_MESSAGE));
+
+        performGetOrders(RESTAURANT_ID, UNKNOWN_STATUS, PAGE, SIZE)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value(UNKNOWN_STATUS_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, SIZE))
+                .thenThrow(new IllegalStateException("unexpected"));
+
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, SIZE)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
+    }
+
+    // ---------- Validation ----------
+
+    @ParameterizedTest
+    @ValueSource(strings = {STATUS_PARAM, PAGE_PARAM, SIZE_PARAM})
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenARequiredParamIsMissing(String missingParam) throws Exception {
+        MockHttpServletRequestBuilder request = get(RESTAURANT_ORDERS_URL, RESTAURANT_ID);
+        if (!STATUS_PARAM.equals(missingParam)) {
+            request.param(STATUS_PARAM, STATUS);
+        }
+        if (!PAGE_PARAM.equals(missingParam)) {
+            request.param(PAGE_PARAM, String.valueOf(PAGE));
+        }
+        if (!SIZE_PARAM.equals(missingParam)) {
+            request.param(SIZE_PARAM, String.valueOf(SIZE));
+        }
+
+        mockMvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MISSING_PARAMETER_MESSAGE.formatted(missingParam)));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenRestaurantIdIsNotPositive(long restaurantId) throws Exception {
+        performGetOrders(restaurantId, STATUS, PAGE, SIZE)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors.restaurantId").value(RESTAURANT_ID_POSITIVE_MESSAGE));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenPageIsLessThanOne(int page) throws Exception {
+        performGetOrders(RESTAURANT_ID, STATUS, page, SIZE)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.page").value(PAGE_MIN_MESSAGE));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, " + SIZE_MIN_MESSAGE, "51, " + SIZE_MAX_MESSAGE})
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenSizeIsOutOfRange(int size, String expectedMessage) throws Exception {
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, size)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.size").value(expectedMessage));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldAcceptTheMaximumSize() throws Exception {
+        when(orderHandler.getOrdersByRestaurantAndStatus(RESTAURANT_ID, STATUS, PAGE, 50)).thenReturn(EMPTY_PAGE);
+
+        performGetOrders(RESTAURANT_ID, STATUS, PAGE, 50)
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void getOrdersShouldReturnBadRequestWhenRestaurantIdIsNotNumeric() throws Exception {
+        mockMvc.perform(get(RESTAURANT_ORDERS_URL, "abc")
+                        .param(STATUS_PARAM, STATUS)
+                        .param(PAGE_PARAM, String.valueOf(PAGE))
+                        .param(SIZE_PARAM, String.valueOf(SIZE)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(RESTAURANT_ID_PARAM)));
+
+        verify(orderHandler, never()).getOrdersByRestaurantAndStatus(anyLong(), anyString(), anyInt(), anyInt());
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateOrder(String body) throws Exception {
@@ -342,5 +578,16 @@ class OrderRestControllerTest {
         return post(ORDERS_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    private ResultActions performGetOrders(Long restaurantId, String status, int page, int size) throws Exception {
+        return mockMvc.perform(getOrdersRequest(restaurantId, status, page, size));
+    }
+
+    private static MockHttpServletRequestBuilder getOrdersRequest(Long restaurantId, String status, int page, int size) {
+        return get(RESTAURANT_ORDERS_URL, restaurantId)
+                .param(STATUS_PARAM, status)
+                .param(PAGE_PARAM, String.valueOf(page))
+                .param(SIZE_PARAM, String.valueOf(size));
     }
 }
