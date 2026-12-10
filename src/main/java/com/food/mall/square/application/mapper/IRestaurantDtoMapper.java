@@ -14,7 +14,7 @@ import java.util.List;
 @Mapper(componentModel = "spring",
         unmappedTargetPolicy = ReportingPolicy.IGNORE,
         unmappedSourcePolicy = ReportingPolicy.IGNORE)
-public interface IRestaurantDtoMapper {
+public interface IRestaurantDtoMapper extends IPageDtoMapper {
 
     RestaurantModel toModel(RestaurantRequestDto restaurant);
 

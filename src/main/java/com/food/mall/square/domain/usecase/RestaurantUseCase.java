@@ -3,6 +3,7 @@ package com.food.mall.square.domain.usecase;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.Role;
 import com.food.mall.square.domain.model.UserModel;
@@ -53,9 +54,8 @@ public class RestaurantUseCase implements IRestaurantServicePort {
         return restaurantPersistence.getRestaurantByNit(nit);
     }
 
-    // Sorting is a query detail and is resolved in the persistence adapter
     @Override
-    public List<RestaurantModel> getRestaurants(int page, int size) {
+    public PageModel<RestaurantModel> getRestaurants(int page, int size) {
         return restaurantPersistence.getRestaurants(page, size);
     }
 

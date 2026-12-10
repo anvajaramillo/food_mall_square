@@ -4,8 +4,7 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
-
-import java.util.List;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 
 public interface IDishHandler {
 
@@ -15,5 +14,5 @@ public interface IDishHandler {
 
     DishResponseDto changeDishStatus(Long id, DishStatusRequestDto dishStatus);
 
-    List<DishResponseDto> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size);
+    PageResponseDto<DishResponseDto> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size);
 }

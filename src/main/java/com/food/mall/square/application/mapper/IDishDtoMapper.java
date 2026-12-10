@@ -15,7 +15,7 @@ import java.util.List;
 @Mapper(componentModel = "spring",
         unmappedTargetPolicy = ReportingPolicy.IGNORE,
         unmappedSourcePolicy = ReportingPolicy.IGNORE)
-public interface IDishDtoMapper {
+public interface IDishDtoMapper extends IPageDtoMapper {
 
     // the use case loads the full objects from the DB
     @Mapping(target = "restaurant.nit", source = "restaurantNit")

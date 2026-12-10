@@ -1,6 +1,7 @@
 package com.food.mall.square.application.handler.impl;
 
 import com.food.mall.square.application.dto.request.RestaurantRequestDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.IRestaurantHandler;
 import com.food.mall.square.application.mapper.IRestaurantDtoMapper;
@@ -8,8 +9,6 @@ import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.model.RestaurantModel;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 @Component
 @AllArgsConstructor
@@ -25,7 +24,8 @@ public class RestaurantHandler implements IRestaurantHandler {
     }
 
     @Override
-    public List<RestaurantResponseDto> getRestaurants(int page, int size) {
-        return restaurantDtoMapper.toSummaryResponseList(restaurantService.getRestaurants(page, size));
+    public PageResponseDto<RestaurantResponseDto> getRestaurants(int page, int size) {
+        return restaurantDtoMapper.toPageResponse(restaurantService.getRestaurants(page, size),
+                restaurantDtoMapper::toSummaryResponseList);
     }
 }

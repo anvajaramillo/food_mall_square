@@ -1,8 +1,7 @@
 package com.food.mall.square.domain.spi.persistence;
 
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
-
-import java.util.List;
 
 public interface IRestaurantPersistencePort {
 
@@ -10,7 +9,7 @@ public interface IRestaurantPersistencePort {
 
     RestaurantModel getRestaurantByNit(String nit);
 
-    List<RestaurantModel> getRestaurants(int page, int size);
+    PageModel<RestaurantModel> getRestaurants(int page, int size);
 
     RestaurantModel getRestaurantById(Long id);
 }

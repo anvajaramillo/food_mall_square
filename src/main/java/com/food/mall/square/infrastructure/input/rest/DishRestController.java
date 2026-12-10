@@ -4,6 +4,7 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/dishes")
@@ -81,14 +80,14 @@ public class DishRestController {
     @Operation(summary = "Listar platos de un restaurante",
             description = "Lista los platos activos del restaurante, ordenados por nombre y paginados. "
                     + "page empieza en 1. category es opcional y filtra por nombre de categoría.")
-    @ApiResponse(responseCode = "200", description = "Página de platos (puede venir vacía)")
+    @ApiResponse(responseCode = "200", description = "Página de platos con su información de paginación (content puede venir vacío)")
     @ApiResponse(responseCode = "400", description = "Falta restaurantId, page o size, o tienen un valor inválido")
     @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
     @ApiResponse(responseCode = "403", description = "El usuario no es cliente")
     @ApiResponse(responseCode = "404", description = "El restaurante o la categoría no existen")
     @PreAuthorize("hasRole('CLIENT')")
     @GetMapping
-    public ResponseEntity<List<DishResponseDto>> getDishesByRestaurant(
+    public ResponseEntity<PageResponseDto<DishResponseDto>> getDishesByRestaurant(
             @RequestParam @Min(value = 1, message = "El id del restaurante debe ser mayor a 0") Long restaurantId,
             @RequestParam(required = false) String category,
             @RequestParam @Min(value = 1, message = "La página debe ser mayor o igual a 1") Integer page,

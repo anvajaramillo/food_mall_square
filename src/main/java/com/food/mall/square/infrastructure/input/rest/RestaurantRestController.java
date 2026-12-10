@@ -1,6 +1,7 @@
 package com.food.mall.square.infrastructure.input.rest;
 
 import com.food.mall.square.application.dto.request.RestaurantRequestDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.IRestaurantHandler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/restaurants")
@@ -50,14 +49,14 @@ public class RestaurantRestController {
     }
 
     @Operation(summary = "Listar restaurantes",
-            description = "Lista los restaurantes en orden alfabético, paginados. page empieza en 0.")
-    @ApiResponse(responseCode = "200", description = "Página de restaurantes (puede venir vacía)")
+            description = "Lista los restaurantes en orden alfabético, paginados. page empieza en 1.")
+    @ApiResponse(responseCode = "200", description = "Página de restaurantes con su información de paginación (content puede venir vacío)")
     @ApiResponse(responseCode = "400", description = "Falta page o size, o tienen un valor inválido")
     @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
     @ApiResponse(responseCode = "403", description = "El usuario no es cliente")
     @PreAuthorize("hasRole('CLIENT')")
     @GetMapping
-    public ResponseEntity<List<RestaurantResponseDto>> getRestaurants(
+    public ResponseEntity<PageResponseDto<RestaurantResponseDto>> getRestaurants(
             @RequestParam @Min(value = 1, message = "La página debe ser mayor o igual a 1") Integer page,
             @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor o igual a 1")
             @Max(value = MAX_PAGE_SIZE, message = "El tamaño de página no puede ser mayor a " + MAX_PAGE_SIZE) Integer size) {

@@ -4,14 +4,13 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
 import com.food.mall.square.application.mapper.IDishDtoMapper;
 import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.model.DishModel;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 @Component
 @AllArgsConstructor
@@ -39,8 +38,9 @@ public class DishHandler implements IDishHandler {
     }
 
     @Override
-    public List<DishResponseDto> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size) {
-        return dishDtoMapper.toMenuResponseList(
-                dishService.getDishesByRestaurant(restaurantId, categoryName, page, size));
+    public PageResponseDto<DishResponseDto> getDishesByRestaurant(Long restaurantId, String categoryName,
+                                                                  int page, int size) {
+        return dishDtoMapper.toPageResponse(dishService.getDishesByRestaurant(restaurantId, categoryName, page, size),
+                dishDtoMapper::toMenuResponseList);
     }
 }

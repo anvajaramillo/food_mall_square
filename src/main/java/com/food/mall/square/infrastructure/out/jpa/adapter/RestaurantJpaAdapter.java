@@ -1,5 +1,6 @@
 package com.food.mall.square.infrastructure.out.jpa.adapter;
 
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.infrastructure.out.jpa.entity.RestaurantEntity;
@@ -8,6 +9,7 @@ import com.food.mall.square.infrastructure.out.jpa.mapper.IRestaurantMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IRestaurantRepository;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
@@ -37,10 +39,10 @@ public class RestaurantJpaAdapter implements IRestaurantPersistencePort {
     }
 
     @Override
-    public List<RestaurantModel> getRestaurants(int page, int size) {
+    public PageModel<RestaurantModel> getRestaurants(int page, int size) {
         Sort byName = Sort.by(Sort.Order.asc(NAME_FIELD).ignoreCase());
-        List<RestaurantEntity> restaurants = restaurantRepository.findAllBy(PageRequest.of(page - 1, size, byName));
-        return restaurantMapper.toModelList(restaurants);
+        Slice<RestaurantEntity> restaurants = restaurantRepository.findAllBy(PageRequest.of(page - 1, size, byName));
+        return PageModel.of(restaurantMapper.toModelList(restaurants.getContent()), page, size, restaurants.hasNext());
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.model.CategoryModel;
 import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
@@ -77,7 +78,7 @@ public class DishUseCase implements IDishServicePort {
 
     // Client menu: only active dishes; categoryName is an optional filter
     @Override
-    public List<DishModel> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size) {
+    public PageModel<DishModel> getDishesByRestaurant(Long restaurantId, String categoryName, int page, int size) {
         // fails with 404 when the restaurant does not exist, instead of returning an empty menu
         restaurantService.getRestaurantById(restaurantId);
         if (categoryName == null || categoryName.isBlank()) {
