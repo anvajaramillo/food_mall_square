@@ -8,6 +8,7 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IDishHandler;
 import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.model.Role;
@@ -105,7 +106,11 @@ class DishRestControllerTest {
     private static final String SIZE_MAX_MESSAGE = "El tamaño de página no puede ser mayor a 50";
     private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
     private static final String INVALID_PARAMETER_FORMAT_MESSAGE = "El parámetro '%s' no tiene un formato válido";
-    private static final List<DishResponseDto> MENU = List.of(DishResponseDtoTestBuilder.aMenuDishResponse().build());
+    private static final DishResponseDto MENU_DISH = DishResponseDtoTestBuilder.aMenuDishResponse().build();
+    private static final PageResponseDto<DishResponseDto> MENU_PAGE =
+            new PageResponseDto<>(List.of(MENU_DISH), 1, 10, 1, true, false);
+    private static final PageResponseDto<DishResponseDto> EMPTY_PAGE =
+            new PageResponseDto<>(List.of(), 100, 10, 0, false, true);
 
     @Autowired
     private MockMvc mockMvc;
@@ -556,22 +561,21 @@ class DishRestControllerTest {
     @Test
     @WithMockUser(roles = CLIENT)
     void getDishesByRestaurantShouldReturnMenuFieldsOnly() throws Exception {
-        DishResponseDto menuDish = MENU.getFirst();
-        when(dishHandler.getDishesByRestaurant(15L, null, 1, 10)).thenReturn(MENU);
+        when(dishHandler.getDishesByRestaurant(15L, null, 1, 10)).thenReturn(MENU_PAGE);
 
         mockMvc.perform(getDishesRequest("15", null, "1", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].name").value(menuDish.name()))
-                .andExpect(jsonPath("$[0].description").value(menuDish.description()))
-                .andExpect(jsonPath("$[0].price").value(menuDish.price()))
-                .andExpect(jsonPath("$[0].urlImage").value(menuDish.urlImage()))
-                .andExpect(jsonPath("$[0].categoryName").value(menuDish.categoryName()))
-                .andExpect(jsonPath("$[0].restaurantName").value(menuDish.restaurantName()))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value(MENU_DISH.name()))
+                .andExpect(jsonPath("$.content[0].description").value(MENU_DISH.description()))
+                .andExpect(jsonPath("$.content[0].price").value(MENU_DISH.price()))
+                .andExpect(jsonPath("$.content[0].urlImage").value(MENU_DISH.urlImage()))
+                .andExpect(jsonPath("$.content[0].categoryName").value(MENU_DISH.categoryName()))
+                .andExpect(jsonPath("$.content[0].restaurantName").value(MENU_DISH.restaurantName()))
                 // @JsonInclude(NON_NULL): null fields are not serialized
-                .andExpect(jsonPath("$[0].id").doesNotExist())
-                .andExpect(jsonPath("$[0].active").doesNotExist())
-                .andExpect(jsonPath("$[0].restaurantNit").doesNotExist());
+                .andExpect(jsonPath("$.content[0].id").doesNotExist())
+                .andExpect(jsonPath("$.content[0].active").doesNotExist())
+                .andExpect(jsonPath("$.content[0].restaurantNit").doesNotExist());
 
         // category not sent -> null reaches the handler
         verify(dishHandler).getDishesByRestaurant(15L, null, 1, 10);
@@ -579,8 +583,22 @@ class DishRestControllerTest {
 
     @Test
     @WithMockUser(roles = CLIENT)
+    void getDishesByRestaurantShouldReturnPaginationInfo() throws Exception {
+        when(dishHandler.getDishesByRestaurant(15L, null, 1, 10)).thenReturn(MENU_PAGE);
+
+        mockMvc.perform(getDishesRequest("15", null, "1", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(MENU_PAGE.page()))
+                .andExpect(jsonPath("$.size").value(MENU_PAGE.size()))
+                .andExpect(jsonPath("$.numberOfElements").value(MENU_PAGE.numberOfElements()))
+                .andExpect(jsonPath("$.first").value(MENU_PAGE.first()))
+                .andExpect(jsonPath("$.last").value(MENU_PAGE.last()));
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
     void getDishesByRestaurantShouldPassCategoryFilterToHandler() throws Exception {
-        when(dishHandler.getDishesByRestaurant(15L, "POSTRES", 2, 5)).thenReturn(MENU);
+        when(dishHandler.getDishesByRestaurant(15L, "POSTRES", 2, 5)).thenReturn(MENU_PAGE);
 
         mockMvc.perform(getDishesRequest("15", "POSTRES", "2", "5"))
                 .andExpect(status().isOk());
@@ -590,12 +608,14 @@ class DishRestControllerTest {
 
     @Test
     @WithMockUser(roles = CLIENT)
-    void getDishesByRestaurantShouldReturnEmptyListWhenThereAreNoDishes() throws Exception {
-        when(dishHandler.getDishesByRestaurant(15L, null, 100, 10)).thenReturn(List.of());
+    void getDishesByRestaurantShouldReturnEmptyContentWhenThereAreNoDishes() throws Exception {
+        when(dishHandler.getDishesByRestaurant(15L, null, 100, 10)).thenReturn(EMPTY_PAGE);
 
         mockMvc.perform(getDishesRequest("15", null, "100", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.numberOfElements").value(0))
+                .andExpect(jsonPath("$.last").value(true));
     }
 
     @Test

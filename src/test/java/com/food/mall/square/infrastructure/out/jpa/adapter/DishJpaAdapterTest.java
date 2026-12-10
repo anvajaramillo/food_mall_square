@@ -1,6 +1,7 @@
 package com.food.mall.square.infrastructure.out.jpa.adapter;
 
 import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.DishModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.DishEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.builder.DishEntityTestBuilder;
@@ -18,17 +19,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -154,29 +156,47 @@ class DishJpaAdapterTest {
     void getActiveDishesByRestaurantShouldRequestZeroBasedPageSortedByName(int apiPage, int springPage) {
         List<DishEntity> entities = List.of(savedEntity);
         List<DishModel> models = List.of(savedDish);
-        when(dishRepository.findAllByRestaurantIdAndActiveTrue(eq(RESTAURANT_ID), any(Pageable.class)))
-                .thenReturn(entities);
+        // PageRequest.equals compares page, size and sort (including ignoreCase); strict stubs fail on any mismatch
+        Pageable expectedPageable = PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(dishRepository.findAllByRestaurantIdAndActiveTrue(RESTAURANT_ID, expectedPageable))
+                .thenReturn(new SliceImpl<>(entities, expectedPageable, false));
         when(dishMapper.toModelList(entities)).thenReturn(models);
 
-        List<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurant(RESTAURANT_ID, apiPage, PAGE_SIZE);
+        PageModel<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurant(RESTAURANT_ID, apiPage, PAGE_SIZE);
 
-        assertSame(models, result);
-        // PageRequest.equals compares page, size and sort (including ignoreCase)
-        verify(dishRepository).findAllByRestaurantIdAndActiveTrue(RESTAURANT_ID,
-                PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE));
+        assertEquals(models, result.getContent());
+        // the domain page keeps the 1-based page received from the API
+        assertEquals(apiPage, result.getPage());
+        assertEquals(PAGE_SIZE, result.getSize());
         verify(dishRepository, never()).findAllByRestaurantIdAndCategoryIdAndActiveTrue(any(), any(), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void getActiveDishesByRestaurantShouldMarkLastPageFromSliceHasNext(boolean hasNext, boolean expectedLast) {
+        List<DishEntity> entities = List.of(savedEntity);
+        Pageable pageable = PageRequest.of(0, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(dishRepository.findAllByRestaurantIdAndActiveTrue(RESTAURANT_ID, pageable))
+                .thenReturn(new SliceImpl<>(entities, pageable, hasNext));
+        when(dishMapper.toModelList(entities)).thenReturn(List.of(savedDish));
+
+        PageModel<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurant(RESTAURANT_ID, 1, PAGE_SIZE);
+
+        assertEquals(expectedLast, result.isLast());
+    }
+
     @Test
-    void getActiveDishesByRestaurantShouldReturnEmptyListWhenPageHasNoData() {
+    void getActiveDishesByRestaurantShouldReturnEmptyLastPageWhenPageHasNoData() {
         List<DishEntity> noEntities = List.of();
-        when(dishRepository.findAllByRestaurantIdAndActiveTrue(eq(RESTAURANT_ID), any(Pageable.class)))
-                .thenReturn(noEntities);
+        Pageable pageable = PageRequest.of(99, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(dishRepository.findAllByRestaurantIdAndActiveTrue(RESTAURANT_ID, pageable))
+                .thenReturn(new SliceImpl<>(noEntities, pageable, false));
         when(dishMapper.toModelList(noEntities)).thenReturn(List.of());
 
-        List<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurant(RESTAURANT_ID, 100, PAGE_SIZE);
+        PageModel<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurant(RESTAURANT_ID, 100, PAGE_SIZE);
 
-        assertTrue(result.isEmpty());
+        assertTrue(result.getContent().isEmpty());
+        assertTrue(result.isLast());
     }
 
     // ---------- Get active dishes by restaurant and category ----------
@@ -186,30 +206,33 @@ class DishJpaAdapterTest {
     void getActiveDishesByRestaurantAndCategoryShouldRequestZeroBasedPageSortedByName(int apiPage, int springPage) {
         List<DishEntity> entities = List.of(savedEntity);
         List<DishModel> models = List.of(savedDish);
-        when(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(
-                eq(RESTAURANT_ID), eq(CATEGORY_ID), any(Pageable.class))).thenReturn(entities);
+        Pageable expectedPageable = PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(RESTAURANT_ID, CATEGORY_ID, expectedPageable))
+                .thenReturn(new SliceImpl<>(entities, expectedPageable, true));
         when(dishMapper.toModelList(entities)).thenReturn(models);
 
-        List<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurantAndCategory(
+        PageModel<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurantAndCategory(
                 RESTAURANT_ID, CATEGORY_ID, apiPage, PAGE_SIZE);
 
-        assertSame(models, result);
-        verify(dishRepository).findAllByRestaurantIdAndCategoryIdAndActiveTrue(RESTAURANT_ID, CATEGORY_ID,
-                PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE));
+        assertEquals(models, result.getContent());
+        assertEquals(apiPage, result.getPage());
+        assertFalse(result.isLast());
         verify(dishRepository, never()).findAllByRestaurantIdAndActiveTrue(any(), any());
     }
 
     @Test
-    void getActiveDishesByRestaurantAndCategoryShouldReturnEmptyListWhenPageHasNoData() {
+    void getActiveDishesByRestaurantAndCategoryShouldReturnEmptyLastPageWhenPageHasNoData() {
         List<DishEntity> noEntities = List.of();
-        when(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(
-                eq(RESTAURANT_ID), eq(CATEGORY_ID), any(Pageable.class))).thenReturn(noEntities);
+        Pageable pageable = PageRequest.of(99, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(dishRepository.findAllByRestaurantIdAndCategoryIdAndActiveTrue(RESTAURANT_ID, CATEGORY_ID, pageable))
+                .thenReturn(new SliceImpl<>(noEntities, pageable, false));
         when(dishMapper.toModelList(noEntities)).thenReturn(List.of());
 
-        List<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurantAndCategory(
+        PageModel<DishModel> result = dishJpaAdapter.getActiveDishesByRestaurantAndCategory(
                 RESTAURANT_ID, CATEGORY_ID, 100, PAGE_SIZE);
 
-        assertTrue(result.isEmpty());
+        assertTrue(result.getContent().isEmpty());
+        assertTrue(result.isLast());
     }
 
     // ---------- Active dish ids by ids and restaurant ----------

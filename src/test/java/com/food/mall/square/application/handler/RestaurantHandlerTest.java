@@ -3,11 +3,13 @@ package com.food.mall.square.application.handler;
 import com.food.mall.square.application.dto.builder.request.RestaurantRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.response.RestaurantResponseDtoTestBuilder;
 import com.food.mall.square.application.dto.request.RestaurantRequestDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.impl.RestaurantHandler;
 import com.food.mall.square.application.mapper.IRestaurantDtoMapper;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.exception.InvalidRoleException;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
 import org.junit.jupiter.api.Test;
@@ -19,8 +21,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -81,13 +86,21 @@ class RestaurantHandlerTest {
     }
 
     @Test
-    void getRestaurantsShouldCallServiceAndMapWithSummaryMapping() {
-        when(restaurantService.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurants);
+    void getRestaurantsShouldMapContentWithSummaryMappingAndKeepPaginationInfo() {
+        PageModel<RestaurantModel> restaurantsPage = PageModel.of(restaurants, PAGE, PAGE_SIZE, true);
+        when(restaurantService.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurantsPage);
+        // toPageResponse is a default method: the mock must run the real code to copy the pagination info
+        when(restaurantDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
         when(restaurantDtoMapper.toSummaryResponseList(restaurants)).thenReturn(summaries);
 
-        List<RestaurantResponseDto> result = restaurantHandler.getRestaurants(PAGE, PAGE_SIZE);
+        PageResponseDto<RestaurantResponseDto> result = restaurantHandler.getRestaurants(PAGE, PAGE_SIZE);
 
-        assertSame(summaries, result);
+        assertSame(summaries, result.content());
+        assertEquals(PAGE, result.page());
+        assertEquals(PAGE_SIZE, result.size());
+        assertEquals(restaurants.size(), result.numberOfElements());
+        assertTrue(result.first());
+        assertFalse(result.last());
         // the list must never use the full response mapping
         verify(restaurantDtoMapper, never()).toResponse(any());
     }

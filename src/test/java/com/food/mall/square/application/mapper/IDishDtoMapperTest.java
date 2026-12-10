@@ -2,7 +2,9 @@ package com.food.mall.square.application.mapper;
 
 import com.food.mall.square.application.dto.builder.response.DishResponseDtoTestBuilder;
 import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.CategoryModelTestBuilder;
 import com.food.mall.square.domain.model.builder.DishModelTestBuilder;
 import org.junit.jupiter.api.Test;
@@ -60,5 +62,20 @@ class IDishDtoMapperTest {
         DishResponseDto result = mapper.toResponse(dish);
 
         assertThat(result).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void toPageResponseShouldCopyPaginationInfoAndMapContentWithGivenMapper() {
+        PageModel<DishModel> dishesPage = PageModel.of(List.of(dish), 2, 5, false);
+        List<DishResponseDto> expectedContent = List.of(DishResponseDtoTestBuilder.aMenuDishResponse().build());
+
+        PageResponseDto<DishResponseDto> result = mapper.toPageResponse(dishesPage, mapper::toMenuResponseList);
+
+        assertThat(result.content()).usingRecursiveComparison().isEqualTo(expectedContent);
+        assertThat(result.page()).isEqualTo(2);
+        assertThat(result.size()).isEqualTo(5);
+        assertThat(result.numberOfElements()).isEqualTo(1);
+        assertThat(result.first()).isFalse();
+        assertThat(result.last()).isTrue();
     }
 }

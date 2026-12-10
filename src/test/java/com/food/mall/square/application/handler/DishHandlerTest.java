@@ -8,10 +8,12 @@ import com.food.mall.square.application.dto.request.DishRequestDto;
 import com.food.mall.square.application.dto.request.DishStatusRequestDto;
 import com.food.mall.square.application.dto.request.DishUpdateRequestDto;
 import com.food.mall.square.application.dto.response.DishResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.impl.DishHandler;
 import com.food.mall.square.application.mapper.IDishDtoMapper;
 import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.DishModelTestBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,8 +24,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -146,13 +151,22 @@ class DishHandlerTest {
     }
 
     @Test
-    void getDishesByRestaurantShouldCallServiceAndMapWithMenuMapping() {
-        when(dishService.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE)).thenReturn(menuDishes);
+    void getDishesByRestaurantShouldMapContentWithMenuMappingAndKeepPaginationInfo() {
+        PageModel<DishModel> dishesPage = PageModel.of(menuDishes, PAGE, PAGE_SIZE, true);
+        when(dishService.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE)).thenReturn(dishesPage);
+        // toPageResponse is a default method: the mock must run the real code to copy the pagination info
+        when(dishDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
         when(dishDtoMapper.toMenuResponseList(menuDishes)).thenReturn(menuResponses);
 
-        List<DishResponseDto> result = dishHandler.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
+        PageResponseDto<DishResponseDto> result =
+                dishHandler.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
 
-        assertSame(menuResponses, result);
+        assertSame(menuResponses, result.content());
+        assertEquals(PAGE, result.page());
+        assertEquals(PAGE_SIZE, result.size());
+        assertEquals(menuDishes.size(), result.numberOfElements());
+        assertTrue(result.first());
+        assertFalse(result.last());
         // the menu must never use the full response mapping
         verify(dishDtoMapper, never()).toResponse(any());
     }

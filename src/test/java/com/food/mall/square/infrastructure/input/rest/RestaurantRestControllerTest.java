@@ -3,6 +3,7 @@ package com.food.mall.square.infrastructure.input.rest;
 import com.food.mall.square.application.dto.builder.request.RestaurantRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.response.RestaurantResponseDtoTestBuilder;
 import com.food.mall.square.application.dto.request.RestaurantRequestDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.dto.response.RestaurantResponseDto;
 import com.food.mall.square.application.handler.IRestaurantHandler;
 import com.food.mall.square.domain.exception.InvalidRoleException;
@@ -77,8 +78,12 @@ class RestaurantRestControllerTest {
     private static final String SIZE_MAX_MESSAGE = "El tamaño de página no puede ser mayor a 50";
     private static final String MISSING_PARAMETER_MESSAGE = "El parámetro '%s' es obligatorio";
     private static final String INVALID_PARAMETER_MESSAGE = "El parámetro '%s' no tiene un formato válido";
-    private static final List<RestaurantResponseDto> SUMMARY_LIST =
-            List.of(RestaurantResponseDtoTestBuilder.aRestaurantSummaryResponse().build());
+    private static final RestaurantResponseDto SUMMARY =
+            RestaurantResponseDtoTestBuilder.aRestaurantSummaryResponse().build();
+    private static final PageResponseDto<RestaurantResponseDto> SUMMARY_PAGE =
+            new PageResponseDto<>(List.of(SUMMARY), 1, 10, 1, true, false);
+    private static final PageResponseDto<RestaurantResponseDto> EMPTY_PAGE =
+            new PageResponseDto<>(List.of(), 100, 10, 0, false, true);
 
     private static final String INVALID_TOKEN = "invalid.jwt.token";
     private static final String BEARER_PREFIX = "Bearer ";
@@ -325,38 +330,53 @@ class RestaurantRestControllerTest {
     @Test
     @WithMockUser(roles = CLIENT)
     void getRestaurantsShouldReturnOnlyNameAndUrlLogo() throws Exception {
-        RestaurantResponseDto summary = SUMMARY_LIST.getFirst();
-        when(restaurantHandler.getRestaurants(1, 10)).thenReturn(SUMMARY_LIST);
+        when(restaurantHandler.getRestaurants(1, 10)).thenReturn(SUMMARY_PAGE);
 
         mockMvc.perform(getRestaurantsRequest("1", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].name").value(summary.name()))
-                .andExpect(jsonPath("$[0].urlLogo").value(summary.urlLogo()))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value(SUMMARY.name()))
+                .andExpect(jsonPath("$.content[0].urlLogo").value(SUMMARY.urlLogo()))
                 // @JsonInclude(NON_NULL): null fields are not serialized
-                .andExpect(jsonPath("$[0].id").doesNotExist())
-                .andExpect(jsonPath("$[0].nit").doesNotExist())
-                .andExpect(jsonPath("$[0].address").doesNotExist())
-                .andExpect(jsonPath("$[0].phoneNumber").doesNotExist())
-                .andExpect(jsonPath("$[0].ownerId").doesNotExist());
+                .andExpect(jsonPath("$.content[0].id").doesNotExist())
+                .andExpect(jsonPath("$.content[0].nit").doesNotExist())
+                .andExpect(jsonPath("$.content[0].address").doesNotExist())
+                .andExpect(jsonPath("$.content[0].phoneNumber").doesNotExist())
+                .andExpect(jsonPath("$.content[0].ownerId").doesNotExist());
 
         verify(restaurantHandler).getRestaurants(1, 10);
     }
 
     @Test
     @WithMockUser(roles = CLIENT)
-    void getRestaurantsShouldReturnEmptyListWhenPageHasNoData() throws Exception {
-        when(restaurantHandler.getRestaurants(100, 10)).thenReturn(List.of());
+    void getRestaurantsShouldReturnPaginationInfo() throws Exception {
+        when(restaurantHandler.getRestaurants(1, 10)).thenReturn(SUMMARY_PAGE);
+
+        mockMvc.perform(getRestaurantsRequest("1", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(SUMMARY_PAGE.page()))
+                .andExpect(jsonPath("$.size").value(SUMMARY_PAGE.size()))
+                .andExpect(jsonPath("$.numberOfElements").value(SUMMARY_PAGE.numberOfElements()))
+                .andExpect(jsonPath("$.first").value(SUMMARY_PAGE.first()))
+                .andExpect(jsonPath("$.last").value(SUMMARY_PAGE.last()));
+    }
+
+    @Test
+    @WithMockUser(roles = CLIENT)
+    void getRestaurantsShouldReturnEmptyContentWhenPageHasNoData() throws Exception {
+        when(restaurantHandler.getRestaurants(100, 10)).thenReturn(EMPTY_PAGE);
 
         mockMvc.perform(getRestaurantsRequest("100", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.numberOfElements").value(0))
+                .andExpect(jsonPath("$.last").value(true));
     }
 
     @Test
     @WithMockUser(roles = CLIENT)
     void getRestaurantsShouldAcceptMaximumPageSize() throws Exception {
-        when(restaurantHandler.getRestaurants(1, 50)).thenReturn(SUMMARY_LIST);
+        when(restaurantHandler.getRestaurants(1, 50)).thenReturn(SUMMARY_PAGE);
 
         mockMvc.perform(getRestaurantsRequest("1", "50"))
                 .andExpect(status().isOk());

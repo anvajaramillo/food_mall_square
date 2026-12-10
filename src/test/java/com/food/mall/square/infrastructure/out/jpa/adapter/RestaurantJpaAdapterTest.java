@@ -1,5 +1,6 @@
 package com.food.mall.square.infrastructure.out.jpa.adapter;
 
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.builder.RestaurantModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.RestaurantEntity;
@@ -18,12 +19,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -124,25 +127,45 @@ class RestaurantJpaAdapterTest {
     void getRestaurantsShouldRequestZeroBasedPageSortedByNameIgnoringCase(int apiPage, int springPage) {
         List<RestaurantEntity> entities = List.of(savedEntity);
         List<RestaurantModel> models = List.of(savedRestaurant);
-        when(restaurantRepository.findAllBy(any(Pageable.class))).thenReturn(entities);
+        // PageRequest.equals compares page, size and sort (including ignoreCase); strict stubs fail on any mismatch
+        Pageable expectedPageable = PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(restaurantRepository.findAllBy(expectedPageable))
+                .thenReturn(new SliceImpl<>(entities, expectedPageable, false));
         when(restaurantMapper.toModelList(entities)).thenReturn(models);
 
-        List<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(apiPage, PAGE_SIZE);
+        PageModel<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(apiPage, PAGE_SIZE);
 
-        assertSame(models, result);
-        // PageRequest.equals compares page, size and sort (including ignoreCase)
-        verify(restaurantRepository).findAllBy(PageRequest.of(springPage, PAGE_SIZE, BY_NAME_IGNORE_CASE));
+        assertEquals(models, result.getContent());
+        // the domain page keeps the 1-based page received from the API
+        assertEquals(apiPage, result.getPage());
+        assertEquals(PAGE_SIZE, result.getSize());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void getRestaurantsShouldMarkLastPageFromSliceHasNext(boolean hasNext, boolean expectedLast) {
+        List<RestaurantEntity> entities = List.of(savedEntity);
+        Pageable pageable = PageRequest.of(0, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(restaurantRepository.findAllBy(pageable)).thenReturn(new SliceImpl<>(entities, pageable, hasNext));
+        when(restaurantMapper.toModelList(entities)).thenReturn(List.of(savedRestaurant));
+
+        PageModel<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(1, PAGE_SIZE);
+
+        assertEquals(expectedLast, result.isLast());
     }
 
     @Test
-    void getRestaurantsShouldReturnEmptyListWhenPageHasNoData() {
+    void getRestaurantsShouldReturnEmptyLastPageWhenPageHasNoData() {
         List<RestaurantEntity> noEntities = List.of();
-        when(restaurantRepository.findAllBy(any(Pageable.class))).thenReturn(noEntities);
+        Pageable pageable = PageRequest.of(99, PAGE_SIZE, BY_NAME_IGNORE_CASE);
+        when(restaurantRepository.findAllBy(pageable)).thenReturn(new SliceImpl<>(noEntities, pageable, false));
         when(restaurantMapper.toModelList(noEntities)).thenReturn(List.of());
 
-        List<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(100, PAGE_SIZE);
+        PageModel<RestaurantModel> result = restaurantJpaAdapter.getRestaurants(100, PAGE_SIZE);
 
-        assertTrue(result.isEmpty());
+        assertTrue(result.getContent().isEmpty());
+        assertTrue(result.isLast());
+        assertFalse(result.isFirst());
     }
 
     // ---------- Get restaurant by id ----------

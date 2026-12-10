@@ -5,6 +5,7 @@ import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.model.CategoryModel;
 import com.food.mall.square.domain.model.DishModel;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.builder.CategoryModelTestBuilder;
 import com.food.mall.square.domain.model.builder.DishModelTestBuilder;
@@ -276,12 +277,12 @@ class DishUseCaseTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void getDishesByRestaurantShouldNotFilterByCategoryWhenCategoryIsBlank(String categoryName) {
-        List<DishModel> dishes = List.of(savedDish);
-        when(dishPersistence.getActiveDishesByRestaurant(RESTAURANT_ID, PAGE, PAGE_SIZE)).thenReturn(dishes);
+        PageModel<DishModel> dishesPage = PageModel.of(List.of(savedDish), PAGE, PAGE_SIZE, false);
+        when(dishPersistence.getActiveDishesByRestaurant(RESTAURANT_ID, PAGE, PAGE_SIZE)).thenReturn(dishesPage);
 
-        List<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, categoryName, PAGE, PAGE_SIZE);
+        PageModel<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, categoryName, PAGE, PAGE_SIZE);
 
-        assertSame(dishes, result);
+        assertSame(dishesPage, result);
         verify(restaurantService).getRestaurantById(RESTAURANT_ID);
         verifyNoInteractions(categoryService);
         verify(dishPersistence, never()).getActiveDishesByRestaurantAndCategory(any(), any(), anyInt(), anyInt());
@@ -289,14 +290,14 @@ class DishUseCaseTest {
 
     @Test
     void getDishesByRestaurantShouldFilterByCategoryIdWhenCategoryIsSent() {
-        List<DishModel> dishes = List.of(savedDish);
+        PageModel<DishModel> dishesPage = PageModel.of(List.of(savedDish), PAGE, PAGE_SIZE, false);
         when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
         when(dishPersistence.getActiveDishesByRestaurantAndCategory(RESTAURANT_ID, category.getId(), PAGE, PAGE_SIZE))
-                .thenReturn(dishes);
+                .thenReturn(dishesPage);
 
-        List<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
+        PageModel<DishModel> result = dishUseCase.getDishesByRestaurant(RESTAURANT_ID, CATEGORY_NAME, PAGE, PAGE_SIZE);
 
-        assertSame(dishes, result);
+        assertSame(dishesPage, result);
         // restaurant is validated before resolving the category
         InOrder order = inOrder(restaurantService, categoryService, dishPersistence);
         order.verify(restaurantService).getRestaurantById(RESTAURANT_ID);

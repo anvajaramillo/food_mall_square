@@ -2,6 +2,7 @@ package com.food.mall.square.domain.usecase;
 
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.Role;
 import com.food.mall.square.domain.model.UserModel;
@@ -137,12 +138,12 @@ class RestaurantUseCaseTest {
 
     @Test
     void getRestaurantsShouldDelegateToPersistence() {
-        List<RestaurantModel> restaurants = List.of(createdRestaurant);
-        when(restaurantPersistence.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurants);
+        PageModel<RestaurantModel> restaurantsPage = PageModel.of(List.of(createdRestaurant), PAGE, PAGE_SIZE, false);
+        when(restaurantPersistence.getRestaurants(PAGE, PAGE_SIZE)).thenReturn(restaurantsPage);
 
-        List<RestaurantModel> result = restaurantUseCase.getRestaurants(PAGE, PAGE_SIZE);
+        PageModel<RestaurantModel> result = restaurantUseCase.getRestaurants(PAGE, PAGE_SIZE);
 
-        assertSame(restaurants, result);
+        assertSame(restaurantsPage, result);
         verifyNoInteractions(userClient, securityRoleService);
     }
 
