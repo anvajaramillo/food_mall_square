@@ -4,6 +4,7 @@ import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.DishModel;
@@ -55,6 +56,11 @@ class OrderUseCaseTest {
     private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE =
             "Uno o más platos no existen o no pertenecen a este restaurante";
     private static final Long EMPLOYEE_ID = 4L;
+    private static final Long ORDER_ID = 1L;
+    private static final String INVALID_STATUS_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s";
+    // the assignment always answers with the first page of 10 orders in preparation
+    private static final int ASSIGNED_PAGE = 1;
+    private static final int ASSIGNED_SIZE = 10;
     private static final Long RESTAURANT_ID = 15L;
     private static final OrderStatus STATUS = OrderStatus.PENDING;
     private static final int PAGE = 1;
@@ -216,6 +222,96 @@ class OrderUseCaseTest {
         verify(orderPersistence).getOrdersByRestaurantAndStatus(RESTAURANT_ID, status, 3, 20);
     }
 
+    // ---------- Assign chef ----------
+
+    @Test
+    void assignChefShouldSetTheEmployeeAsChefAndMoveOrderToInPreparation() {
+        OrderModel pendingOrder = givenOrderOfRestaurant(OrderStatus.PENDING);
+        givenEmployeeOfRestaurant(true);
+        givenOrdersInPreparationPage();
+
+        orderUseCase.assignChef(ORDER_ID);
+
+        ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
+        verify(orderPersistence).saveOrder(captor.capture());
+        OrderModel saved = captor.getValue();
+        assertSame(pendingOrder, saved);
+        assertEquals(EMPLOYEE_ID, saved.getChefId());
+        assertEquals(OrderStatus.IN_PREPARATION, saved.getStatus());
+    }
+
+    @Test
+    void assignChefShouldReturnTheFirstPageOfOrdersInPreparationOfTheRestaurant() {
+        givenOrderOfRestaurant(OrderStatus.PENDING);
+        givenEmployeeOfRestaurant(true);
+        PageModel<OrderModel> page = givenOrdersInPreparationPage();
+
+        PageModel<OrderModel> result = orderUseCase.assignChef(ORDER_ID);
+
+        assertSame(page, result);
+        verify(orderPersistence).getOrdersByRestaurantAndStatus(
+                RESTAURANT_ID, OrderStatus.IN_PREPARATION, ASSIGNED_PAGE, ASSIGNED_SIZE);
+    }
+
+    @Test
+    void assignChefShouldValidateEverythingBeforeSavingAndListAfterSaving() {
+        givenOrderOfRestaurant(OrderStatus.PENDING);
+        givenEmployeeOfRestaurant(true);
+        givenOrdersInPreparationPage();
+
+        orderUseCase.assignChef(ORDER_ID);
+
+        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService);
+        order.verify(authenticatedUser).getAuthenticatedUserId();
+        order.verify(orderPersistence).getOrderById(ORDER_ID);
+        order.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
+        order.verify(orderPersistence).saveOrder(any(OrderModel.class));
+        order.verify(orderPersistence).getOrdersByRestaurantAndStatus(
+                RESTAURANT_ID, OrderStatus.IN_PREPARATION, ASSIGNED_PAGE, ASSIGNED_SIZE);
+    }
+
+    @Test
+    void assignChefShouldPropagateExceptionWhenOrderDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("order not found");
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
+        when(orderPersistence.getOrderById(ORDER_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> orderUseCase.assignChef(ORDER_ID));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(restaurantService);
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void assignChefShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
+        givenOrderOfRestaurant(OrderStatus.PENDING);
+        givenEmployeeOfRestaurant(false);
+
+        NoRestaurantEmployeeException exception = assertThrows(NoRestaurantEmployeeException.class,
+                () -> orderUseCase.assignChef(ORDER_ID));
+
+        assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
+        verify(orderPersistence, never()).saveOrder(any());
+        verify(orderPersistence, never()).getOrdersByRestaurantAndStatus(anyLong(), any(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
+    void assignChefShouldThrowInvalidTransitionWhenOrderIsNotPending(OrderStatus status) {
+        OrderModel order = givenOrderOfRestaurant(status);
+        givenEmployeeOfRestaurant(true);
+
+        InvalidOrderStatusTransitionException exception = assertThrows(InvalidOrderStatusTransitionException.class,
+                () -> orderUseCase.assignChef(ORDER_ID));
+
+        assertEquals(INVALID_STATUS_TRANSITION_MESSAGE.formatted(status.getKey(), OrderStatus.IN_PREPARATION.getKey()),
+                exception.getMessage());
+        // the order is left untouched
+        assertEquals(status, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
     // ---------- Helpers ----------
 
     private void givenRestaurantExists() {
@@ -238,5 +334,22 @@ class OrderUseCaseTest {
     private void givenEmployeeOfRestaurant(boolean belongs) {
         when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
         when(restaurantService.isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID)).thenReturn(belongs);
+    }
+
+    private OrderModel givenOrderOfRestaurant(OrderStatus status) {
+        OrderModel order = OrderModelTestBuilder.anOrder()
+                .withId(ORDER_ID)
+                .withRestaurantId(RESTAURANT_ID)
+                .withStatus(status)
+                .build();
+        when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
+        return order;
+    }
+
+    private PageModel<OrderModel> givenOrdersInPreparationPage() {
+        PageModel<OrderModel> page = PageModel.of(List.of(savedOrder), ASSIGNED_PAGE, ASSIGNED_SIZE, false);
+        when(orderPersistence.getOrdersByRestaurantAndStatus(
+                RESTAURANT_ID, OrderStatus.IN_PREPARATION, ASSIGNED_PAGE, ASSIGNED_SIZE)).thenReturn(page);
+        return page;
     }
 }

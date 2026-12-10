@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -25,8 +27,10 @@ import org.springframework.data.domain.Sort;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -56,6 +60,9 @@ class DishJpaAdapterTest {
     @InjectMocks
     private DishJpaAdapter dishJpaAdapter;
 
+    @Captor
+    private ArgumentCaptor<DishEntity> entityCaptor;
+
     // Dish ready to persist: full category and restaurant, active already set by the use case
     private static final DishModel dishToSave = DishModelTestBuilder.aDish().withId(null).build();
     private static final DishModel savedDish = DishModelTestBuilder.aDish().withId(GENERATED_ID).build();
@@ -79,8 +86,15 @@ class DishJpaAdapterTest {
         // Verifies the flow: model -> entity -> save -> model
         InOrder order = inOrder(dishMapper, dishRepository);
         order.verify(dishMapper).toEntity(dishToSave);
-        order.verify(dishRepository).save(entityToSave);
+        order.verify(dishRepository).save(entityCaptor.capture());
         order.verify(dishMapper).toModel(savedEntity);
+
+        // The repository receives the entity built by the mapper, with its values untouched
+        DishEntity persisted = entityCaptor.getValue();
+        assertSame(entityToSave, persisted);
+        assertNull(persisted.getId());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(DishEntityTestBuilder.aNewDish().build());
     }
 
     @Test
@@ -133,8 +147,16 @@ class DishJpaAdapterTest {
         // The entity sent to save keeps its id, so JPA performs an UPDATE
         InOrder order = inOrder(dishMapper, dishRepository);
         order.verify(dishMapper).toEntity(dishToUpdate);
-        order.verify(dishRepository).save(entityToUpdate);
+        order.verify(dishRepository).save(entityCaptor.capture());
         order.verify(dishMapper).toModel(entityToUpdate);
+
+        // The entity sent to the repository keeps its id and carries the new price
+        DishEntity persisted = entityCaptor.getValue();
+        assertSame(entityToUpdate, persisted);
+        assertEquals(GENERATED_ID, persisted.getId());
+        assertEquals(UPDATED_PRICE, persisted.getPrice());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(DishEntityTestBuilder.aDish().withPrice(UPDATED_PRICE).build());
     }
 
     @Test

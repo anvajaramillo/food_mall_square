@@ -17,6 +17,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,6 +63,9 @@ class RestaurantUseCaseTest {
     @InjectMocks
     private RestaurantUseCase restaurantUseCase;
 
+    @Captor
+    private ArgumentCaptor<RestaurantModel> restaurantCaptor;
+
     // Builder defaults already use id = GENERATED_ID and ownerId = OWNER_ID
     private final RestaurantModel restaurantToCreate = RestaurantModelTestBuilder.aNewRestaurant().build();
     private final RestaurantModel createdRestaurant = RestaurantModelTestBuilder.aRestaurant().build();
@@ -79,7 +85,13 @@ class RestaurantUseCaseTest {
         InOrder order = inOrder(userClient, securityRoleService, restaurantPersistence);
         order.verify(userClient).getUserById(OWNER_ID);
         order.verify(securityRoleService).isOwner(Role.OWNER);
-        order.verify(restaurantPersistence).createRestaurant(restaurantToCreate);
+        order.verify(restaurantPersistence).createRestaurant(restaurantCaptor.capture());
+
+        // The use case sends the restaurant to persistence without altering its values
+        RestaurantModel persisted = restaurantCaptor.getValue();
+        assertSame(restaurantToCreate, persisted);
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(RestaurantModelTestBuilder.aNewRestaurant().build());
     }
 
     @Test

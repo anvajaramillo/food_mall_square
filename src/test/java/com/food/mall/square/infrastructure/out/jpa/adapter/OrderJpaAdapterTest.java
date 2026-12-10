@@ -6,6 +6,7 @@ import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.OrderEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.builder.OrderEntityTestBuilder;
+import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.mapper.IOrderMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IOrderRepository;
 import org.junit.jupiter.api.Test;
@@ -27,10 +28,13 @@ import org.springframework.data.domain.Sort;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,6 +55,9 @@ class OrderJpaAdapterTest {
             Set.of(OrderStatus.PENDING, OrderStatus.IN_PREPARATION, OrderStatus.READY);
 
     private static final Long RESTAURANT_ID = 1L;
+    private static final Long NON_EXISTENT_ID = 999L;
+    private static final Long CHEF_ID = 4L;
+    private static final String ORDER_NOT_FOUND_MESSAGE = "El pedido no existe";
     private static final OrderStatus STATUS = OrderStatus.PENDING;
     private static final int PAGE_SIZE = 10;
     // oldest orders first
@@ -65,6 +72,8 @@ class OrderJpaAdapterTest {
 
     @Captor
     private ArgumentCaptor<Collection<OrderStatus>> statusesCaptor;
+    @Captor
+    private ArgumentCaptor<OrderEntity> entityCaptor;
 
     // Order ready to persist: client, date and status already set by the use case
     private static final OrderModel orderToSave = OrderModelTestBuilder.anOrder().withId(null).build();
@@ -88,8 +97,18 @@ class OrderJpaAdapterTest {
         // Verifies the flow: model -> entity -> save (cascades to the lines) -> model
         InOrder order = inOrder(orderMapper, orderRepository);
         order.verify(orderMapper).toEntity(orderToSave);
-        order.verify(orderRepository).save(entityToSave);
+        order.verify(orderRepository).save(entityCaptor.capture());
         order.verify(orderMapper).toModel(savedEntity);
+
+        // The repository receives the entity built by the mapper, with its values and lines untouched
+        OrderEntity persisted = entityCaptor.getValue();
+        assertSame(entityToSave, persisted);
+        assertNull(persisted.getId());
+        assertEquals(orderToSave.getClientId(), persisted.getClientId());
+        assertEquals(orderToSave.getStatus(), persisted.getStatus());
+        assertEquals(orderToSave.getDishes().size(), persisted.getDishes().size());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(OrderEntityTestBuilder.aNewOrder().build());
     }
 
     @Test
@@ -180,5 +199,55 @@ class OrderJpaAdapterTest {
         assertEquals(0, result.getNumberOfElements());
         assertFalse(result.isFirst());
         assertTrue(result.isLast());
+    }
+
+    // ---------- Order by id ----------
+
+    @Test
+    void getOrderByIdShouldReturnMappedModelWhenOrderExists() {
+        when(orderRepository.findById(GENERATED_ID)).thenReturn(Optional.of(savedEntity));
+        when(orderMapper.toModel(savedEntity)).thenReturn(savedOrder);
+
+        assertSame(savedOrder, orderJpaAdapter.getOrderById(GENERATED_ID));
+    }
+
+    @Test
+    void getOrderByIdShouldThrowOrderNotFoundExceptionWhenOrderDoesNotExist() {
+        when(orderRepository.findById(NON_EXISTENT_ID)).thenReturn(Optional.empty());
+
+        OrderNotFoundException exception = assertThrows(OrderNotFoundException.class,
+                () -> orderJpaAdapter.getOrderById(NON_EXISTENT_ID));
+
+        assertEquals(ORDER_NOT_FOUND_MESSAGE, exception.getMessage());
+        verify(orderMapper, never()).toModel(any());
+    }
+
+    // ---------- Update through saveOrder ----------
+
+    @Test
+    void saveOrderShouldUpdateAnExistingOrderWithItsChefAndStatus() {
+        // HU13: an order with id is merged with the new chef and status
+        OrderModel assignedOrder = OrderModelTestBuilder.anOrder()
+                .withChefId(CHEF_ID).withStatus(OrderStatus.IN_PREPARATION).build();
+        OrderEntity assignedEntity = OrderEntityTestBuilder.anOrder()
+                .withChefId(CHEF_ID).withStatus(OrderStatus.IN_PREPARATION).build();
+        when(orderMapper.toEntity(assignedOrder)).thenReturn(assignedEntity);
+        when(orderRepository.save(assignedEntity)).thenReturn(assignedEntity);
+        when(orderMapper.toModel(assignedEntity)).thenReturn(assignedOrder);
+
+        OrderModel result = orderJpaAdapter.saveOrder(assignedOrder);
+
+        assertSame(assignedOrder, result);
+
+        // The entity sent to the repository keeps its id and carries the chef and the new status
+        verify(orderRepository).save(entityCaptor.capture());
+        OrderEntity persisted = entityCaptor.getValue();
+        assertSame(assignedEntity, persisted);
+        assertEquals(GENERATED_ID, persisted.getId());
+        assertEquals(CHEF_ID, persisted.getChefId());
+        assertEquals(OrderStatus.IN_PREPARATION, persisted.getStatus());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(OrderEntityTestBuilder.anOrder()
+                        .withChefId(CHEF_ID).withStatus(OrderStatus.IN_PREPARATION).build());
     }
 }

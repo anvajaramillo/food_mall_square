@@ -14,6 +14,7 @@ import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
 import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
+import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,6 +55,7 @@ class OrderHandlerTest {
     private static final OrderResponseDto response = OrderResponseDtoTestBuilder.anOrderResponse().build();
 
     private static final Long RESTAURANT_ID = 15L;
+    private static final Long ORDER_ID = 1L;
     private static final int PAGE = 1;
     private static final int SIZE = 10;
     private static final String UNKNOWN_STATUS = "FOO";
@@ -146,6 +148,35 @@ class OrderHandlerTest {
                         RESTAURANT_ID, OrderStatus.PENDING.getKey(), PAGE, SIZE));
 
         assertSame(notEmployee, thrown);
+        verify(orderDtoMapper, never()).toPageResponse(any(), any());
+    }
+
+    // ---------- Assign chef ----------
+
+    @Test
+    void assignChefShouldCallServiceAndReturnThePageOfOrdersInPreparation() {
+        when(orderService.assignChef(ORDER_ID)).thenReturn(ordersPage);
+        // toPageResponse is a default method: the mock must run the real code to copy the pagination info
+        when(orderDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
+        when(orderDtoMapper.toResponseList(orders)).thenReturn(List.of(response));
+
+        PageResponseDto<OrderResponseDto> result = orderHandler.assignChef(ORDER_ID);
+
+        assertEquals(List.of(response), result.content());
+        assertEquals(PAGE, result.page());
+        assertEquals(SIZE, result.size());
+        verify(orderService).assignChef(ORDER_ID);
+    }
+
+    @Test
+    void assignChefShouldPropagateExceptionAndNotMapResponse() {
+        OrderNotFoundException notFound = new OrderNotFoundException("El pedido no existe");
+        when(orderService.assignChef(ORDER_ID)).thenThrow(notFound);
+
+        OrderNotFoundException thrown = assertThrows(OrderNotFoundException.class,
+                () -> orderHandler.assignChef(ORDER_ID));
+
+        assertSame(notFound, thrown);
         verify(orderDtoMapper, never()).toPageResponse(any(), any());
     }
 }

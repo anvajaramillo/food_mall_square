@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -25,8 +27,10 @@ import org.springframework.data.domain.Sort;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,6 +61,9 @@ class RestaurantJpaAdapterTest {
     @InjectMocks
     private RestaurantJpaAdapter restaurantJpaAdapter;
 
+    @Captor
+    private ArgumentCaptor<RestaurantEntity> entityCaptor;
+
     private static final RestaurantModel restaurantToSave = RestaurantModelTestBuilder.aNewRestaurant().build();
     private static final RestaurantModel savedRestaurant = RestaurantModelTestBuilder.aRestaurant().withId(GENERATED_ID).build();
     private static final RestaurantEntity entityToSave = RestaurantEntityTestBuilder.aNewRestaurant().build();
@@ -80,8 +87,17 @@ class RestaurantJpaAdapterTest {
         // Verifies the flow: model -> entity -> save -> model
         InOrder order = inOrder(restaurantMapper, restaurantRepository);
         order.verify(restaurantMapper).toEntity(restaurantToSave);
-        order.verify(restaurantRepository).save(entityToSave);
+        order.verify(restaurantRepository).save(entityCaptor.capture());
         order.verify(restaurantMapper).toModel(savedEntity);
+
+        // The repository receives the entity built by the mapper, with its values untouched
+        RestaurantEntity persisted = entityCaptor.getValue();
+        assertSame(entityToSave, persisted);
+        assertNull(persisted.getId());
+        assertEquals(restaurantToSave.getNit(), persisted.getNit());
+        assertEquals(restaurantToSave.getOwnerId(), persisted.getOwnerId());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(RestaurantEntityTestBuilder.aNewRestaurant().build());
     }
 
     @Test
