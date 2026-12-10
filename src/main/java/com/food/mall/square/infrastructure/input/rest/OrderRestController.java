@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -62,5 +63,21 @@ public class OrderRestController {
             @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor o igual a 1")
             @Max(value = MAX_PAGE_SIZE, message = "El tamaño de página no puede ser mayor a " + MAX_PAGE_SIZE) Integer size) {
         return ResponseEntity.ok(orderHandler.getOrdersByRestaurantAndStatus(restaurantId, status, page, size));
+    }
+
+    @Operation(summary = "Asignarse un pedido",
+            description = "El empleado del token se asigna como chef de un pedido PENDIENTE de su restaurante "
+                    + "y el pedido pasa a EN_PREPARACION. Responde la primera página (10) de pedidos en preparación del restaurante.")
+    @ApiResponse(responseCode = "200", description = "Pedido asignado; página de pedidos en preparación")
+    @ApiResponse(responseCode = "400", description = "El id del pedido no es válido")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es empleado o no pertenece al restaurante del pedido")
+    @ApiResponse(responseCode = "404", description = "El pedido no existe")
+    @ApiResponse(responseCode = "409", description = "El pedido no está en estado PENDIENTE")
+    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PatchMapping("/{orderId}/chef")
+    public ResponseEntity<PageResponseDto<OrderResponseDto>> assignChef(
+            @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
+        return ResponseEntity.ok(orderHandler.assignChef(orderId));
     }
 }

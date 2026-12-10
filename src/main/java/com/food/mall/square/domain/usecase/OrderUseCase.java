@@ -5,6 +5,7 @@ import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderDishModel;
@@ -22,6 +23,10 @@ public class OrderUseCase implements IOrderServicePort {
     private static final String ORDER_IN_PROGRESS_MESSAGE = "Ya tienes un pedido en proceso";
     private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE = "Uno o más platos no existen o no pertenecen a este restaurante";
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
+    private static final String INVALID_STATUS_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s";
+    // the response of the chef assignment is the first page of the orders in preparation
+    private static final int DEFAULT_ORDERS_PAGE = 1;
+    private static final int DEFAULT_ORDERS_SIZE = 10;
 
     private final IOrderPersistencePort orderPersistence;
     private final IDishServicePort dishService;
@@ -55,7 +60,7 @@ public class OrderUseCase implements IOrderServicePort {
         order.setDateTime(dateUtil.now());
         // the chef is assigned later, when an employee takes the order
         order.setChefId(null);
-        return orderPersistence.createOrder(order);
+        return orderPersistence.saveOrder(order);
     }
 
     // A client can only have one order that is not in a final status
@@ -89,6 +94,29 @@ public class OrderUseCase implements IOrderServicePort {
     private void validateEmployeeOfRestaurant(Long employeeId, Long restaurantId) {
         if (!restaurantService.isEmployeeOfRestaurant(employeeId, restaurantId)) {
             throw new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE);
+        }
+    }
+
+    @Override
+    public PageModel<OrderModel> assignChef(Long orderId) {
+        // the chef is the employee in the token
+        Long employeeId = authenticatedUser.getAuthenticatedUserId();
+        // fails with 404 when the order does not exist
+        OrderModel order = orderPersistence.getOrderById(orderId);
+        validateEmployeeOfRestaurant(employeeId, order.getRestaurantId());
+        validateTransition(order.getStatus(), OrderStatus.IN_PREPARATION);
+
+        order.setChefId(employeeId);
+        order.setStatus(OrderStatus.IN_PREPARATION);
+        orderPersistence.saveOrder(order);
+        return orderPersistence.getOrdersByRestaurantAndStatus(order.getRestaurantId(),
+                OrderStatus.IN_PREPARATION, DEFAULT_ORDERS_PAGE, DEFAULT_ORDERS_SIZE);
+    }
+
+    private void validateTransition(OrderStatus current, OrderStatus target) {
+        if (!current.canTransitionTo(target)) {
+            throw new InvalidOrderStatusTransitionException(
+                    INVALID_STATUS_TRANSITION_MESSAGE.formatted(current.getKey(), target.getKey()));
         }
     }
 }

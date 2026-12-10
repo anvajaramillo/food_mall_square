@@ -26,7 +26,7 @@ public class DishJpaAdapter implements IDishPersistencePort {
     private final IDishRepository dishRepository;
 
     @Override
-    public DishModel createDish(DishModel dishModel) {
+    public DishModel saveDish(DishModel dishModel) {
         DishEntity dishEntity = dishRepository.save(dishMapper.toEntity(dishModel));
         return dishMapper.toModel(dishEntity);
     }
@@ -35,12 +35,6 @@ public class DishJpaAdapter implements IDishPersistencePort {
     public DishModel getDishById(Long id) {
         DishEntity dishEntity = dishRepository.findById(id)
                 .orElseThrow(() -> new DishNotFoundException(DISH_NOT_FOUND));
-        return dishMapper.toModel(dishEntity);
-    }
-
-    @Override
-    public DishModel updateDish(DishModel dishModel) {
-        DishEntity dishEntity = dishRepository.save(dishMapper.toEntity(dishModel));
         return dishMapper.toModel(dishEntity);
     }
 

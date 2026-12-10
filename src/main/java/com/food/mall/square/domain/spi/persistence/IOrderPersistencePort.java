@@ -6,9 +6,11 @@ import com.food.mall.square.domain.model.PageModel;
 
 public interface IOrderPersistencePort {
 
-    OrderModel createOrder(OrderModel order);
+    OrderModel saveOrder(OrderModel order);
 
     boolean existsOrderInProgressByClientId(Long clientId);
 
     PageModel<OrderModel> getOrdersByRestaurantAndStatus(Long restaurantId, OrderStatus status, int page, int size);
+
+    OrderModel getOrderById(Long id);
 }

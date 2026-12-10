@@ -79,14 +79,14 @@ class DishUseCaseTest {
         when(restaurantService.getRestaurantByNit(RESTAURANT_NIT)).thenReturn(restaurant);
         when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OWNER_ID);
         when(categoryService.getCategoryByName(CATEGORY_NAME)).thenReturn(category);
-        when(dishPersistence.createDish(any(DishModel.class))).thenReturn(savedDish);
+        when(dishPersistence.saveDish(any(DishModel.class))).thenReturn(savedDish);
 
         DishModel result = dishUseCase.createDish(newDish);
 
         assertSame(savedDish, result);
 
         ArgumentCaptor<DishModel> captor = ArgumentCaptor.forClass(DishModel.class);
-        verify(dishPersistence).createDish(captor.capture());
+        verify(dishPersistence).saveDish(captor.capture());
         DishModel persisted = captor.getValue();
         assertSame(category, persisted.getCategory());
         assertSame(restaurant, persisted.getRestaurant());
@@ -208,7 +208,7 @@ class DishUseCaseTest {
                 () -> dishUseCase.updateDish(DISH_ID, changes));
 
         assertEquals(NOT_RESTAURANT_OWNER_MESSAGE, thrown.getMessage());
-        verify(dishPersistence, never()).updateDish(any());
+        verify(dishPersistence, never()).saveDish(any());
         // the changes are not applied before checking the owner
         assertThat(dbDish).usingRecursiveComparison().isEqualTo(unchanged);
     }
@@ -223,7 +223,7 @@ class DishUseCaseTest {
                 () -> dishUseCase.updateDish(DISH_ID, changes));
 
         assertSame(notFound, thrown);
-        verify(dishPersistence, never()).updateDish(any());
+        verify(dishPersistence, never()).saveDish(any());
         verifyNoInteractions(categoryService, restaurantService, authenticatedUser);
     }
 
@@ -233,7 +233,7 @@ class DishUseCaseTest {
     void changeDishStatusShouldPersistDbDishWithOnlyActiveChangedToFalse() {
         DishModel expected = DishModelTestBuilder.aDish().withActive(false).build();
         givenDbDishOwnedByAuthenticatedUser();
-        when(dishPersistence.updateDish(dbDish)).thenReturn(dbDish);
+        when(dishPersistence.saveDish(dbDish)).thenReturn(dbDish);
 
         DishModel result = dishUseCase.changeDishStatus(DISH_ID, false);
 
@@ -253,7 +253,7 @@ class DishUseCaseTest {
                 () -> dishUseCase.changeDishStatus(DISH_ID, false));
 
         assertEquals(NOT_RESTAURANT_OWNER_MESSAGE, thrown.getMessage());
-        verify(dishPersistence, never()).updateDish(any());
+        verify(dishPersistence, never()).saveDish(any());
         // the status is not changed before checking the owner
         assertThat(dbDish).usingRecursiveComparison().isEqualTo(unchanged);
     }
@@ -267,7 +267,7 @@ class DishUseCaseTest {
                 () -> dishUseCase.changeDishStatus(DISH_ID, false));
 
         assertSame(notFound, thrown);
-        verify(dishPersistence, never()).updateDish(any());
+        verify(dishPersistence, never()).saveDish(any());
         verifyNoInteractions(authenticatedUser, categoryService, restaurantService);
     }
 
@@ -351,10 +351,10 @@ class DishUseCaseTest {
         when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OWNER_ID);
     }
 
-    // Returns the DishModel the use case sent to persistence.updateDish(...)
+    // Returns the DishModel the use case sent to persistence.saveDish(...)
     private DishModel capturePersistedDish() {
         ArgumentCaptor<DishModel> captor = ArgumentCaptor.forClass(DishModel.class);
-        verify(dishPersistence).updateDish(captor.capture());
+        verify(dishPersistence).saveDish(captor.capture());
         return captor.getValue();
     }
 }

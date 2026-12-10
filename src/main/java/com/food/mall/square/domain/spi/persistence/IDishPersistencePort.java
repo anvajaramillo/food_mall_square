@@ -7,11 +7,9 @@ import java.util.List;
 
 public interface IDishPersistencePort {
 
-    DishModel createDish(DishModel dishModel);
+    DishModel saveDish(DishModel dishModel);
 
     DishModel getDishById(Long id);
-
-    DishModel updateDish(DishModel dishModel);
 
     PageModel<DishModel> getActiveDishesByRestaurant(Long restaurantId, int page, int size);
 

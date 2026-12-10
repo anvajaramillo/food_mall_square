@@ -9,4 +9,6 @@ public interface IOrderHandler {
     OrderResponseDto createOrder(OrderRequestDto order);
 
     PageResponseDto<OrderResponseDto> getOrdersByRestaurantAndStatus(Long restaurantId, String status, int page, int size);
+
+    PageResponseDto<OrderResponseDto> assignChef(Long orderId);
 }

@@ -65,12 +65,12 @@ class DishJpaAdapterTest {
     private static final DishEntity entityToUpdate = DishEntityTestBuilder.aDish().withPrice(UPDATED_PRICE).build();
 
     @Test
-    void createDishShouldSaveAndReturnMappedModel() {
+    void saveDishShouldSaveAndReturnMappedModel() {
         when(dishMapper.toEntity(dishToSave)).thenReturn(entityToSave);
         when(dishRepository.save(entityToSave)).thenReturn(savedEntity);
         when(dishMapper.toModel(savedEntity)).thenReturn(savedDish);
 
-        DishModel result = dishJpaAdapter.createDish(dishToSave);
+        DishModel result = dishJpaAdapter.saveDish(dishToSave);
 
         assertSame(savedDish, result);
         assertEquals(GENERATED_ID, result.getId());
@@ -84,13 +84,13 @@ class DishJpaAdapterTest {
     }
 
     @Test
-    void createDishShouldPropagateExceptionWhenSaveFails() {
+    void saveDishShouldPropagateExceptionWhenSaveFails() {
         when(dishMapper.toEntity(dishToSave)).thenReturn(entityToSave);
         when(dishRepository.save(entityToSave))
                 .thenThrow(new DataIntegrityViolationException("null value in column active"));
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> dishJpaAdapter.createDish(dishToSave));
+                () -> dishJpaAdapter.saveDish(dishToSave));
 
         verify(dishMapper, never()).toModel(any());
     }
@@ -124,7 +124,7 @@ class DishJpaAdapterTest {
         when(dishRepository.save(entityToUpdate)).thenReturn(entityToUpdate);
         when(dishMapper.toModel(entityToUpdate)).thenReturn(dishToUpdate);
 
-        DishModel result = dishJpaAdapter.updateDish(dishToUpdate);
+        DishModel result = dishJpaAdapter.saveDish(dishToUpdate);
 
         assertSame(dishToUpdate, result);
         assertEquals(GENERATED_ID, result.getId());
@@ -144,7 +144,7 @@ class DishJpaAdapterTest {
                 .thenThrow(new DataIntegrityViolationException("constraint violation"));
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> dishJpaAdapter.updateDish(dishToUpdate));
+                () -> dishJpaAdapter.saveDish(dishToUpdate));
 
         verify(dishMapper, never()).toModel(any());
     }

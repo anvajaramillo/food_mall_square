@@ -95,14 +95,14 @@ class OrderUseCaseTest {
     @Test
     void createOrderShouldCompleteOrderAndPersistIt() {
         givenValidOrder();
-        when(orderPersistence.createOrder(any(OrderModel.class))).thenReturn(savedOrder);
+        when(orderPersistence.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
 
         OrderModel result = orderUseCase.createOrder(requestedOrder);
 
         assertSame(savedOrder, result);
 
         ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
-        verify(orderPersistence).createOrder(captor.capture());
+        verify(orderPersistence).saveOrder(captor.capture());
         OrderModel persisted = captor.getValue();
         assertEquals(CLIENT_ID, persisted.getClientId());
         assertEquals(restaurant.getId(), persisted.getRestaurantId());
@@ -117,7 +117,7 @@ class OrderUseCaseTest {
     @Test
     void createOrderShouldRunValidationsInOrderBeforePersisting() {
         givenValidOrder();
-        when(orderPersistence.createOrder(any(OrderModel.class))).thenReturn(savedOrder);
+        when(orderPersistence.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
 
         orderUseCase.createOrder(requestedOrder);
 
@@ -127,7 +127,7 @@ class OrderUseCaseTest {
         order.verify(restaurantService).getRestaurantById(restaurant.getId());
         order.verify(dishService).getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID), restaurant.getId());
         order.verify(orderPersistence).existsOrderInProgressByClientId(CLIENT_ID);
-        order.verify(orderPersistence).createOrder(any(OrderModel.class));
+        order.verify(orderPersistence).saveOrder(any(OrderModel.class));
     }
 
     // ---------- Order in progress ----------
@@ -141,7 +141,7 @@ class OrderUseCaseTest {
                 () -> orderUseCase.createOrder(requestedOrder));
 
         assertEquals(ORDER_IN_PROGRESS_MESSAGE, exception.getMessage());
-        verify(orderPersistence, never()).createOrder(any());
+        verify(orderPersistence, never()).saveOrder(any());
     }
 
     // ---------- Restaurant ----------

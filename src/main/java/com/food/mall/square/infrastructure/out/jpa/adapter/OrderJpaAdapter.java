@@ -5,6 +5,7 @@ import com.food.mall.square.domain.model.OrderStatus;
 import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
 import com.food.mall.square.infrastructure.out.jpa.entity.OrderEntity;
+import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.mapper.IOrderMapper;
 import com.food.mall.square.infrastructure.out.jpa.repository.IOrderRepository;
 import lombok.AllArgsConstructor;
@@ -13,8 +14,6 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 import static com.food.mall.square.domain.model.OrderStatus.IN_PROGRESS_STATUSES;
 
 @Component
@@ -22,12 +21,13 @@ import static com.food.mall.square.domain.model.OrderStatus.IN_PROGRESS_STATUSES
 public class OrderJpaAdapter implements IOrderPersistencePort {
 
     private static final String DATE_TIME_FIELD = "dateTime";
+    private static final String ORDER_NOT_FOUND = "El pedido no existe";
 
     private final IOrderRepository orderRepository;
     private final IOrderMapper orderMapper;
 
     @Override
-    public OrderModel createOrder(OrderModel order) {
+    public OrderModel saveOrder(OrderModel order) {
         OrderEntity savedOrder = orderRepository.save(orderMapper.toEntity(order));
         return orderMapper.toModel(savedOrder);
     }
@@ -44,5 +44,12 @@ public class OrderJpaAdapter implements IOrderPersistencePort {
         Slice<OrderEntity> orders = orderRepository.findAllByRestaurantIdAndStatus(
                 restaurantId, status, PageRequest.of(page - 1, size, byDateTime));
         return PageModel.of(orderMapper.toModelList(orders.getContent()), page, size, orders.hasNext());
+    }
+
+    @Override
+    public OrderModel getOrderById(Long id) {
+        OrderEntity order = orderRepository.findById(id)
+                .orElseThrow(() -> new OrderNotFoundException(ORDER_NOT_FOUND));
+        return orderMapper.toModel(order);
     }
 }

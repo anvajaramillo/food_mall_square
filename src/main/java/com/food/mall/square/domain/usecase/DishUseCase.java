@@ -40,7 +40,7 @@ public class DishUseCase implements IDishServicePort {
         dishModel.setCategory(categoryModel);
         dishModel.setRestaurant(restaurantModel);
         dishModel.setActive(true);
-        return dishPersistence.createDish(dishModel);
+        return dishPersistence.saveDish(dishModel);
     }
 
     @Override
@@ -48,7 +48,7 @@ public class DishUseCase implements IDishServicePort {
         DishModel currentDish = dishPersistence.getDishById(id);
         validateIsRestaurantOwner(currentDish.getRestaurant());
         applyChanges(currentDish, dishChanges);
-        return dishPersistence.updateDish(currentDish);
+        return dishPersistence.saveDish(currentDish);
     }
 
     @Override
@@ -56,7 +56,7 @@ public class DishUseCase implements IDishServicePort {
         DishModel currentDish = dishPersistence.getDishById(id);
         validateIsRestaurantOwner(currentDish.getRestaurant());
         currentDish.setActive(active);
-        return dishPersistence.updateDish(currentDish);
+        return dishPersistence.saveDish(currentDish);
     }
 
     // Only the owner of the restaurant can create or modify its dishes

@@ -75,12 +75,12 @@ class OrderJpaAdapterTest {
     // ---------- Create order ----------
 
     @Test
-    void createOrderShouldSaveAndReturnMappedModel() {
+    void saveOrderShouldSaveAndReturnMappedModel() {
         when(orderMapper.toEntity(orderToSave)).thenReturn(entityToSave);
         when(orderRepository.save(entityToSave)).thenReturn(savedEntity);
         when(orderMapper.toModel(savedEntity)).thenReturn(savedOrder);
 
-        OrderModel result = orderJpaAdapter.createOrder(orderToSave);
+        OrderModel result = orderJpaAdapter.saveOrder(orderToSave);
 
         assertSame(savedOrder, result);
         assertEquals(GENERATED_ID, result.getId());
@@ -93,14 +93,14 @@ class OrderJpaAdapterTest {
     }
 
     @Test
-    void createOrderShouldPropagateExceptionWhenSaveFails() {
+    void saveOrderShouldPropagateExceptionWhenSaveFails() {
         // e.g. the partial unique index rejects a second order in progress for the same client
         when(orderMapper.toEntity(orderToSave)).thenReturn(entityToSave);
         when(orderRepository.save(entityToSave))
                 .thenThrow(new DataIntegrityViolationException("commands_client_in_progress_uk"));
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> orderJpaAdapter.createOrder(orderToSave));
+                () -> orderJpaAdapter.saveOrder(orderToSave));
 
         verify(orderMapper, never()).toModel(any());
     }

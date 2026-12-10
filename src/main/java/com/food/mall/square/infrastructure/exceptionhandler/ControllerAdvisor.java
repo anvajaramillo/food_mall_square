@@ -1,6 +1,7 @@
 package com.food.mall.square.infrastructure.exceptionhandler;
 
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
@@ -8,6 +9,7 @@ import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
+import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -66,7 +68,8 @@ public class ControllerAdvisor {
             CategoryNotFoundException.class,
             InvalidUserException.class,
             DishNotFoundException.class,
-            DishNotFoundInRestaurantException.class})
+            DishNotFoundInRestaurantException.class,
+            OrderNotFoundException.class})
     public ResponseEntity<ErrorResponse> resourceNotFound(RuntimeException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
     }
@@ -132,9 +135,10 @@ public class ControllerAdvisor {
         return build(HttpStatus.BAD_REQUEST, VALIDATION_ERROR_MESSAGE, errors);
     }
 
-    // 409: the client already has an order that is not in a final status
-    @ExceptionHandler(OrderInProgressException.class)
-    public ResponseEntity<ErrorResponse> handleOrderInProgress(OrderInProgressException ex) {
+    // 409: the order's current state does not allow the operation
+    // (client with an order in progress, or a status change not allowed by OrderStatus)
+    @ExceptionHandler({OrderInProgressException.class, InvalidOrderStatusTransitionException.class})
+    public ResponseEntity<ErrorResponse> handleOrderConflict(RuntimeException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
     }
 

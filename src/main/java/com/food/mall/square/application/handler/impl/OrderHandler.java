@@ -32,4 +32,10 @@ public class OrderHandler implements IOrderHandler {
                 orderService.getOrdersByRestaurantAndStatus(restaurantId, orderStatus, page, size),
                 orderDtoMapper::toResponseList);
     }
+
+    @Override
+    public PageResponseDto<OrderResponseDto> assignChef(Long orderId) {
+        // the response is the first page of the restaurant's orders in preparation
+        return orderDtoMapper.toPageResponse(orderService.assignChef(orderId), orderDtoMapper::toResponseList);
+    }
 }

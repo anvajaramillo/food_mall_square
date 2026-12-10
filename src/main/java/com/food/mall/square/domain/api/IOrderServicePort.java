@@ -9,4 +9,6 @@ public interface IOrderServicePort {
     OrderModel createOrder(OrderModel order);
 
     PageModel<OrderModel> getOrdersByRestaurantAndStatus(Long restaurantId, OrderStatus status, int page, int size);
+
+    PageModel<OrderModel> assignChef(Long orderId);
 }
