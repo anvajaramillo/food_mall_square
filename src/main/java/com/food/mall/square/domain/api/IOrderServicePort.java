@@ -4,8 +4,6 @@ import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
 import com.food.mall.square.domain.model.PageModel;
 
-import java.util.List;
-
 public interface IOrderServicePort {
 
     OrderModel createOrder(OrderModel order);

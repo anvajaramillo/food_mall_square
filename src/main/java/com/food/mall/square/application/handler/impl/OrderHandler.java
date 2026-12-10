@@ -11,8 +11,6 @@ import com.food.mall.square.domain.model.OrderStatus;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 @Component
 @AllArgsConstructor
 public class OrderHandler implements IOrderHandler {
