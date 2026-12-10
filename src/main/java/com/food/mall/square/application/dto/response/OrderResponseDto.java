@@ -16,6 +16,12 @@ public record OrderResponseDto(
         @Schema(example = "15")
         Long restaurantId,
 
+        @Schema(example = "7")
+        Long clientId,
+
+        @Schema(example = "4")
+        Long chefId,
+
         @Schema(example = "PENDIENTE")
         String status,
 

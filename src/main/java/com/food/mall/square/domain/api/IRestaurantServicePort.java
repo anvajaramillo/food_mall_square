@@ -12,4 +12,6 @@ public interface IRestaurantServicePort {
     PageModel<RestaurantModel> getRestaurants(int page, int size);
 
     RestaurantModel getRestaurantById(Long id);
+
+    boolean isEmployeeOfRestaurant(Long employeeId, Long restaurantId);
 }

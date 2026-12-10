@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -52,15 +53,19 @@ public class OrderEntity {
     @Column(name = "chef_id")
     private Long chefId;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "restaurant_id", nullable = false)
     private RestaurantEntity restaurant;
 
     // Saving the order also saves its dishes
     // - cascade = ALL: saving, updating or deleting the order propagates to its lines,
     // - orphanRemoval = true: a line removed from this list is deleted from the database.
+    // - fetch = EAGER: dishes are always loaded with the order, inside the repository call,
+    //   so the mapper never touches an uninitialized collection.
+    // - @BatchSize: the dishes of up to 50 orders are loaded in one IN (...) query (avoids N+1).
     @Builder.Default
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 50)
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "command_id", nullable = false)
     private List<OrderDishEntity> dishes = new ArrayList<>();
 }

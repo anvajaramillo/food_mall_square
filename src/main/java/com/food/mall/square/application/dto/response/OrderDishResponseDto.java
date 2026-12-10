@@ -8,6 +8,9 @@ public record OrderDishResponseDto(
         @Schema(example = "1")
         Long dishId,
 
+        @Schema(example = "Bandeja paisa")
+        String dishName,
+
         @Schema(example = "2")
         Integer quantity
 ) {}

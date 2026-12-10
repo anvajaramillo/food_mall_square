@@ -9,6 +9,7 @@ import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.ICategoryPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
+import com.food.mall.square.domain.spi.persistence.IRestaurantEmployeePersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
@@ -30,8 +31,9 @@ public class ApiConfig {
     @Bean
     public IRestaurantServicePort restaurantUseCase(IUserWebClientPort userClient,
                                                     IRestaurantPersistencePort restaurantPersistence,
+                                                    IRestaurantEmployeePersistencePort restaurantEmployeePersistence,
                                                     SecurityRoleService securityRoleService) {
-        return new RestaurantUseCase(userClient, restaurantPersistence, securityRoleService);
+        return new RestaurantUseCase(userClient, restaurantPersistence, restaurantEmployeePersistence, securityRoleService);
     }
 
     @Bean

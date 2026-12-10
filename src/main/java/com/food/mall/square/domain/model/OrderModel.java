@@ -17,6 +17,6 @@ public class OrderModel {
     private LocalDateTime dateTime;
     private OrderStatus status;
     private Long chefId;
-    private RestaurantModel restaurant;
+    private Long restaurantId;
     private List<OrderDishModel> dishes;
 }

@@ -8,6 +8,7 @@ import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.model.Role;
 import com.food.mall.square.domain.model.UserModel;
 import com.food.mall.square.domain.security.SecurityRoleService;
+import com.food.mall.square.domain.spi.persistence.IRestaurantEmployeePersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 
@@ -20,13 +21,19 @@ public class RestaurantUseCase implements IRestaurantServicePort {
 
     private final IUserWebClientPort userClient;
     private final IRestaurantPersistencePort restaurantPersistence;
+    private final IRestaurantEmployeePersistencePort restaurantEmployeePersistence;
     private final SecurityRoleService securityRoleService;
 
-    public RestaurantUseCase(IUserWebClientPort userClient, IRestaurantPersistencePort restaurantPersistence, SecurityRoleService securityRoleService) {
+    public RestaurantUseCase(IUserWebClientPort userClient,
+                             IRestaurantPersistencePort restaurantPersistence,
+                             IRestaurantEmployeePersistencePort restaurantEmployeePersistence,
+                             SecurityRoleService securityRoleService) {
         this.userClient = userClient;
         this.restaurantPersistence = restaurantPersistence;
+        this.restaurantEmployeePersistence = restaurantEmployeePersistence;
         this.securityRoleService = securityRoleService;
     }
+
 
     @Override
     public RestaurantModel createRestaurant(RestaurantModel restaurant) {
@@ -61,6 +68,11 @@ public class RestaurantUseCase implements IRestaurantServicePort {
     @Override
     public RestaurantModel getRestaurantById(Long id) {
         return restaurantPersistence.getRestaurantById(id);
+    }
+
+    @Override
+    public boolean isEmployeeOfRestaurant(Long employeeId, Long restaurantId) {
+        return restaurantEmployeePersistence.isEmployeeOfRestaurant(employeeId, restaurantId);
     }
 
 }

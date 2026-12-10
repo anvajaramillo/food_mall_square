@@ -5,10 +5,12 @@ import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
+import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderDishModel;
 import com.food.mall.square.domain.model.OrderModel;
 import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.PageModel;
 import com.food.mall.square.domain.model.RestaurantModel;
 import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
@@ -19,6 +21,7 @@ public class OrderUseCase implements IOrderServicePort {
 
     private static final String ORDER_IN_PROGRESS_MESSAGE = "Ya tienes un pedido en proceso";
     private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE = "Uno o más platos no existen o no pertenecen a este restaurante";
+    private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
 
     private final IOrderPersistencePort orderPersistence;
     private final IDishServicePort dishService;
@@ -43,12 +46,11 @@ public class OrderUseCase implements IOrderServicePort {
         // the client always comes from the token, never from the request body
         Long clientId = authenticatedUser.getAuthenticatedUserId();
         // fails with 404 when the restaurant does not exist
-        RestaurantModel restaurant = restaurantService.getRestaurantById(order.getRestaurant().getId());
+        RestaurantModel restaurant = restaurantService.getRestaurantById(order.getRestaurantId());
         validateDishes(order.getDishes(), restaurant.getId());
         validateNoOrderInProgress(clientId);
 
         order.setClientId(clientId);
-        order.setRestaurant(restaurant);
         order.setStatus(OrderStatus.PENDING);
         order.setDateTime(dateUtil.now());
         // the chef is assigned later, when an employee takes the order
@@ -73,6 +75,20 @@ public class OrderUseCase implements IOrderServicePort {
         // any requested dish that did not come back is missing, from another restaurant or inactive
         if (validDishIds.size() != dishIds.size()) {
             throw new DishNotFoundInRestaurantException(DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE);
+        }
+    }
+
+    @Override
+    public PageModel<OrderModel> getOrdersByRestaurantAndStatus(Long restaurantId, OrderStatus status, int page, int size) {
+        // the employee always comes from the token
+        validateEmployeeOfRestaurant(authenticatedUser.getAuthenticatedUserId(), restaurantId);
+        return orderPersistence.getOrdersByRestaurantAndStatus(restaurantId, status, page, size);
+    }
+
+    // An employee can only see the orders of the restaurant they work for
+    private void validateEmployeeOfRestaurant(Long employeeId, Long restaurantId) {
+        if (!restaurantService.isEmployeeOfRestaurant(employeeId, restaurantId)) {
+            throw new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE);
         }
     }
 }

@@ -2,19 +2,28 @@ package com.food.mall.square.infrastructure.input.rest;
 
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
+import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IOrderHandler;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import static org.hibernate.dialect.SybaseASEDialect.MAX_PAGE_SIZE;
 
 @RestController
 @RequestMapping("/api/v1/orders")
@@ -38,5 +47,20 @@ public class OrderRestController {
     public ResponseEntity<OrderResponseDto> createOrder(@Valid @RequestBody OrderRequestDto orderRequestDto) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(orderHandler.createOrder(orderRequestDto));
+    }
+
+    @ApiResponse(responseCode = "200", description = "Página de pedidos con su información de paginación (content puede venir vacío)")
+    @ApiResponse(responseCode = "400", description = "Falta status, page o size, o tienen un valor inválido")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es empleado o no pertenece a este restaurante")
+    @PreAuthorize("hasRole('EMPLOYEE')")
+    @GetMapping("/restaurants/{restaurantId}")
+    public ResponseEntity<PageResponseDto<OrderResponseDto>> getOrdersByStatus(
+            @PathVariable @Min(value = 1, message = "El id del restaurante debe ser mayor a 0") Long restaurantId,
+            @Parameter(example = "PENDIENTE") @RequestParam String status,
+            @RequestParam @Min(value = 1, message = "La página debe ser mayor o igual a 1") Integer page,
+            @RequestParam @Min(value = 1, message = "El tamaño de página debe ser mayor o igual a 1")
+            @Max(value = MAX_PAGE_SIZE, message = "El tamaño de página no puede ser mayor a " + MAX_PAGE_SIZE) Integer size) {
+        return ResponseEntity.ok(orderHandler.getOrdersByRestaurantAndStatus(restaurantId, status, page, size));
     }
 }
