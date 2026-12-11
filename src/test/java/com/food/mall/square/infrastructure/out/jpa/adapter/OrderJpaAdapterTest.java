@@ -57,6 +57,7 @@ class OrderJpaAdapterTest {
     private static final Long RESTAURANT_ID = 1L;
     private static final Long NON_EXISTENT_ID = 999L;
     private static final Long CHEF_ID = 4L;
+
     private static final String ORDER_NOT_FOUND_MESSAGE = "El pedido no existe";
     private static final OrderStatus STATUS = OrderStatus.PENDING;
     private static final int PAGE_SIZE = 10;
@@ -249,5 +250,30 @@ class OrderJpaAdapterTest {
         assertThat(persisted).usingRecursiveComparison()
                 .isEqualTo(OrderEntityTestBuilder.anOrder()
                         .withChefId(CHEF_ID).withStatus(OrderStatus.IN_PREPARATION).build());
+    }
+
+    @Test
+    void saveOrderShouldUpdateAnExistingOrderWithItsPinAndReadyStatus() {
+        OrderModel readyOrder = OrderModelTestBuilder.anOrder()
+                .withChefId(CHEF_ID).withStatus(OrderStatus.READY).withPin(OrderModelTestBuilder.PIN).build();
+        OrderEntity readyEntity = OrderEntityTestBuilder.anOrder()
+                .withChefId(CHEF_ID).withStatus(OrderStatus.READY).withPin(OrderModelTestBuilder.PIN).build();
+        when(orderMapper.toEntity(readyOrder)).thenReturn(readyEntity);
+        when(orderRepository.save(readyEntity)).thenReturn(readyEntity);
+        when(orderMapper.toModel(readyEntity)).thenReturn(readyOrder);
+
+        OrderModel result = orderJpaAdapter.saveOrder(readyOrder);
+
+        assertSame(readyOrder, result);
+
+        verify(orderRepository).save(entityCaptor.capture());
+        OrderEntity persisted = entityCaptor.getValue();
+        assertSame(readyEntity, persisted);
+        assertEquals(GENERATED_ID, persisted.getId());
+        assertEquals(OrderEntityTestBuilder.PIN, persisted.getPin());
+        assertEquals(OrderStatus.READY, persisted.getStatus());
+        assertThat(persisted).usingRecursiveComparison()
+                .isEqualTo(OrderEntityTestBuilder.anOrder()
+                        .withChefId(CHEF_ID).withStatus(OrderStatus.READY).withPin(OrderEntityTestBuilder.PIN).build());
     }
 }

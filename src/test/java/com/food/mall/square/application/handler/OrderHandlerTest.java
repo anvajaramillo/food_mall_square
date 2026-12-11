@@ -34,9 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -178,5 +180,28 @@ class OrderHandlerTest {
 
         assertSame(notFound, thrown);
         verify(orderDtoMapper, never()).toPageResponse(any(), any());
+    }
+
+    // ---------- Mark as ready ----------
+
+    @Test
+    void markOrderAsReadyShouldDelegateToTheServiceWithoutMappingAnything() {
+        orderHandler.markOrderAsReady(ORDER_ID);
+
+        verify(orderService).markOrderAsReady(ORDER_ID);
+        // the endpoint answers 204, so there is no response to map
+        verifyNoInteractions(orderDtoMapper);
+    }
+
+    @Test
+    void markOrderAsReadyShouldPropagateExceptionFromTheService() {
+        OrderNotFoundException notFound = new OrderNotFoundException("El pedido no existe");
+        doThrow(notFound).when(orderService).markOrderAsReady(ORDER_ID);
+
+        OrderNotFoundException thrown = assertThrows(OrderNotFoundException.class,
+                () -> orderHandler.markOrderAsReady(ORDER_ID));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(orderDtoMapper);
     }
 }

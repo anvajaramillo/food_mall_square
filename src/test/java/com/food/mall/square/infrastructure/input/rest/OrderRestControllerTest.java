@@ -9,6 +9,7 @@ import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IOrderHandler;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
+import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderStatus;
@@ -17,6 +18,7 @@ import com.food.mall.square.infrastructure.configuration.security.SecurityConfig
 import com.food.mall.square.infrastructure.exceptionhandler.SecurityErrorHandler;
 import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
+import com.food.mall.square.infrastructure.out.webclient.exception.NotificationDeliveryException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,6 +53,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,6 +75,11 @@ class OrderRestControllerTest {
     private static final String INVALID_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s"
             .formatted(OrderStatus.DELIVERED.getKey(), OrderStatus.IN_PREPARATION.getKey());
     private static final String RESTAURANT_ORDERS_URL = ORDERS_URL + "/restaurants/{restaurantId}";
+    private static final String READY_URL = ORDERS_URL + "/{orderId}/ready";
+    private static final String READY_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s"
+            .formatted(OrderStatus.PENDING.getKey(), OrderStatus.READY.getKey());
+    private static final String CLIENT_NOT_FOUND_MESSAGE = "El cliente del pedido no existe";
+    private static final String NOTIFICATION_NOT_SENT_MESSAGE = "No se pudo enviar el mensaje al cliente";
 
     private static final String VALIDATION_ERROR_MESSAGE = "La solicitud tiene datos inválidos";
     private static final String MALFORMED_REQUEST_MESSAGE = "El cuerpo de la solicitud no es válido o tiene un formato incorrecto";
@@ -688,6 +697,126 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
+    // ========== Mark as ready ==========
+
+    @Test
+    @WithAnonymousUser
+    void markOrderAsReadyShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsReady(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = EMPLOYEE, mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsReadyShouldReturnForbiddenWhenUserIsNotEmployee(Role role) throws Exception {
+        mockMvc.perform(patch(READY_URL, ORDER_ID).with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsReady(any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnNoContentAndCallTheHandler() throws Exception {
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(orderHandler).markOrderAsReady(ORDER_ID);
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnNotFoundWhenOrderDoesNotExist() throws Exception {
+        doThrow(new OrderNotFoundException(ORDER_NOT_FOUND_MESSAGE)).when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(ORDER_NOT_FOUND_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnNotFoundWhenClientDoesNotExist() throws Exception {
+        doThrow(new InvalidUserException(CLIENT_NOT_FOUND_MESSAGE)).when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(CLIENT_NOT_FOUND_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnForbiddenWhenEmployeeDoesNotWorkInTheRestaurant() throws Exception {
+        doThrow(new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE))
+                .when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(NO_RESTAURANT_EMPLOYEE_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnConflictWhenOrderIsNotInPreparation() throws Exception {
+        doThrow(new InvalidOrderStatusTransitionException(READY_TRANSITION_MESSAGE))
+                .when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(READY_TRANSITION_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnServiceUnavailableWhenTheSmsCannotBeSent() throws Exception {
+        doThrow(new NotificationDeliveryException(NOTIFICATION_NOT_SENT_MESSAGE, new IllegalStateException("sns down")))
+                .when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value(NOTIFICATION_NOT_SENT_MESSAGE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnBadRequestWhenOrderIdIsNotPositive(long orderId) throws Exception {
+        performMarkOrderAsReady(orderId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.orderId").value(ORDER_ID_POSITIVE_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsReady(any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnBadRequestWhenOrderIdIsNotNumeric() throws Exception {
+        mockMvc.perform(patch(READY_URL, "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(ORDER_ID_PARAM)));
+
+        verify(orderHandler, never()).markOrderAsReady(any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsReadyShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
+        doThrow(new IllegalStateException("unexpected")).when(orderHandler).markOrderAsReady(ORDER_ID);
+
+        performMarkOrderAsReady(ORDER_ID)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateOrder(String body) throws Exception {
@@ -713,5 +842,9 @@ class OrderRestControllerTest {
 
     private ResultActions performMarkOrderAsInPreparation(Long orderId) throws Exception {
         return mockMvc.perform(patch(IN_PREPARATION_URL, orderId));
+    }
+
+    private ResultActions performMarkOrderAsReady(Long orderId) throws Exception {
+        return mockMvc.perform(patch(READY_URL, orderId));
     }
 }

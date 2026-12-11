@@ -10,6 +10,7 @@ import java.util.List;
 
 public class OrderModelTestBuilder {
 
+    public static final String PIN = "0427";
     public static final LocalDateTime DATE_TIME = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
 
     private Long id = 1L;
@@ -19,6 +20,7 @@ public class OrderModelTestBuilder {
     private Long chefId = null;
     private Long restaurantId = RestaurantModelTestBuilder.aRestaurant().build().getId();
     private List<OrderDishModel> dishes = List.of(OrderDishModelTestBuilder.anOrderDish().build());
+    private String pin = PIN;
 
     private OrderModelTestBuilder() {
     }
@@ -33,6 +35,7 @@ public class OrderModelTestBuilder {
                 .withClientId(null)
                 .withDateTime(null)
                 .withStatus(null)
+                .withPin(null)
                 .withDishes(List.of(OrderDishModelTestBuilder.aRequestedOrderDish().build()));
     }
 
@@ -71,6 +74,11 @@ public class OrderModelTestBuilder {
         return this;
     }
 
+    public OrderModelTestBuilder withPin(String pin) {
+        this.pin = pin;
+        return this;
+    }
+
     public OrderModel build() {
         return OrderModel.builder()
                 .id(id)
@@ -81,6 +89,7 @@ public class OrderModelTestBuilder {
                 .restaurantId(restaurantId)
                 // mutable copy: the use case modifies the order lines
                 .dishes(dishes == null ? null : new ArrayList<>(dishes))
+                .pin(pin)
                 .build();
     }
 }

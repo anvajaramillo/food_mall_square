@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class IOrderMapperTest {
 
     private static final Long RESTAURANT_ID = 15L;
+    private static final String PIN = "0427";
 
     private static final IOrderMapper orderMapper = Mappers.getMapper(IOrderMapper.class);
 
@@ -51,15 +52,15 @@ class IOrderMapperTest {
 
     @Test
     void toEntityShouldMapOrderFieldsAndDishes() {
-        OrderModel model = OrderModelTestBuilder.anOrder().build();
+        OrderModel model = OrderModelTestBuilder.anOrder().withPin(PIN).build();
 
         OrderEntity entity = orderMapper.toEntity(model);
 
         assertThat(entity)
                 .extracting(OrderEntity::getId, OrderEntity::getClientId, OrderEntity::getDateTime,
-                        OrderEntity::getStatus, OrderEntity::getChefId)
+                        OrderEntity::getStatus, OrderEntity::getChefId, OrderEntity::getPin)
                 .containsExactly(model.getId(), model.getClientId(), model.getDateTime(),
-                        model.getStatus(), model.getChefId());
+                        model.getStatus(), model.getChefId(), PIN);
         assertThat(entity.getDishes())
                 .extracting(dish -> dish.getDish().getId(), OrderDishEntity::getQuantity)
                 .containsExactly(tuple(model.getDishes().getFirst().getDish().getId(),
@@ -85,15 +86,15 @@ class IOrderMapperTest {
 
     @Test
     void toModelShouldMapOrderFieldsAndFullDishes() {
-        OrderEntity entity = OrderEntityTestBuilder.anOrder().build();
+        OrderEntity entity = OrderEntityTestBuilder.anOrder().withPin(PIN).build();
 
         OrderModel model = orderMapper.toModel(entity);
 
         assertThat(model)
                 .extracting(OrderModel::getId, OrderModel::getClientId, OrderModel::getDateTime,
-                        OrderModel::getStatus, OrderModel::getChefId)
+                        OrderModel::getStatus, OrderModel::getChefId, OrderModel::getPin)
                 .containsExactly(entity.getId(), entity.getClientId(), entity.getDateTime(),
-                        entity.getStatus(), entity.getChefId());
+                        entity.getStatus(), entity.getChefId(), PIN);
         // the dish keeps its name: the list response shows it
         assertThat(model.getDishes())
                 .extracting(OrderDishModel::getId, dish -> dish.getDish().getId(),

@@ -3,6 +3,7 @@ package com.food.mall.square.domain.usecase;
 import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
+import com.food.mall.square.domain.commonutil.NotificationGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
@@ -40,6 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -66,6 +69,7 @@ class OrderUseCaseTest {
     private static final int PAGE = 1;
     private static final int SIZE = 10;
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
+    private static final String PIN = "0427";
 
     // Date returned by the mocked DateUtil: predictable in every run
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
@@ -78,6 +82,8 @@ class OrderUseCaseTest {
     private IRestaurantServicePort restaurantService;
     @Mock
     private IAuthenticatedUserPort authenticatedUser;
+    @Mock
+    private NotificationGenerator notificationGenerator;
     @Mock
     private DateUtil dateUtil;
     @InjectMocks
@@ -309,6 +315,117 @@ class OrderUseCaseTest {
                 exception.getMessage());
         // the order is left untouched
         assertEquals(status, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    // ---------- Mark as ready ----------
+
+    @Test
+    void markOrderAsReadyShouldSendTheGeneratedPinToTheClientOfTheOrder() {
+        OrderModel order = givenOrderOfRestaurant(OrderStatus.IN_PREPARATION);
+        givenEmployeeOfRestaurant(true);
+        when(notificationGenerator.generatePin()).thenReturn(PIN);
+
+        orderUseCase.markOrderAsReady(ORDER_ID);
+
+        // the SMS goes to the client of the order, never to the employee in the token
+        verify(notificationGenerator).sendNotification(order.getClientId(), PIN);
+        ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
+        verify(orderPersistence).saveOrder(captor.capture());
+        OrderModel saved = captor.getValue();
+        assertSame(order, saved);
+        assertEquals(PIN, saved.getPin());
+        assertEquals(OrderStatus.READY, saved.getStatus());
+        // only the PIN and the status change
+        assertThat(saved).usingRecursiveComparison()
+                .isEqualTo(OrderModelTestBuilder.anOrder()
+                        .withId(ORDER_ID)
+                        .withRestaurantId(RESTAURANT_ID)
+                        .withStatus(OrderStatus.READY)
+                        .withPin(PIN)
+                        .build());
+    }
+
+    @Test
+    void markOrderAsReadyShouldValidateThenNotifyAndSaveOnlyAfterTheSmsWasSent() {
+        OrderModel order = givenOrderOfRestaurant(OrderStatus.IN_PREPARATION);
+        givenEmployeeOfRestaurant(true);
+        when(notificationGenerator.generatePin()).thenReturn(PIN);
+
+        orderUseCase.markOrderAsReady(ORDER_ID);
+
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService, notificationGenerator);
+        inOrder.verify(authenticatedUser).getAuthenticatedUserId();
+        inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
+        inOrder.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
+        inOrder.verify(notificationGenerator).generatePin();
+        inOrder.verify(notificationGenerator).sendNotification(order.getClientId(), PIN);
+        inOrder.verify(orderPersistence).saveOrder(order);
+    }
+
+    @Test
+    void markOrderAsReadyShouldNotMarkTheOrderAsReadyWhenTheSmsCannotBeSent() {
+        OrderModel order = OrderModelTestBuilder.anOrder()
+                .withId(ORDER_ID)
+                .withRestaurantId(RESTAURANT_ID)
+                .withStatus(OrderStatus.IN_PREPARATION)
+                .withPin(null)
+                .build();
+        when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
+        givenEmployeeOfRestaurant(true);
+        when(notificationGenerator.generatePin()).thenReturn(PIN);
+        RuntimeException smsFailed = new RuntimeException("sms not sent");
+        doThrow(smsFailed).when(notificationGenerator).sendNotification(anyLong(), anyString());
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> orderUseCase.markOrderAsReady(ORDER_ID));
+
+        assertSame(smsFailed, thrown);
+        // the order keeps its previous state and nothing is saved
+        assertEquals(OrderStatus.IN_PREPARATION, order.getStatus());
+        assertNull(order.getPin());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void markOrderAsReadyShouldPropagateExceptionWhenOrderDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("order not found");
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
+        when(orderPersistence.getOrderById(ORDER_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> orderUseCase.markOrderAsReady(ORDER_ID));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(restaurantService, notificationGenerator);
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void markOrderAsReadyShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
+        givenOrderOfRestaurant(OrderStatus.IN_PREPARATION);
+        givenEmployeeOfRestaurant(false);
+
+        NoRestaurantEmployeeException exception = assertThrows(NoRestaurantEmployeeException.class,
+                () -> orderUseCase.markOrderAsReady(ORDER_ID));
+
+        assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
+        verifyNoInteractions(notificationGenerator);
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = "IN_PREPARATION", mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsReadyShouldThrowInvalidTransitionWhenOrderIsNotInPreparation(OrderStatus status) {
+        OrderModel order = givenOrderOfRestaurant(status);
+        givenEmployeeOfRestaurant(true);
+
+        InvalidOrderStatusTransitionException exception = assertThrows(InvalidOrderStatusTransitionException.class,
+                () -> orderUseCase.markOrderAsReady(ORDER_ID));
+
+        assertEquals(INVALID_STATUS_TRANSITION_MESSAGE.formatted(status.getKey(), OrderStatus.READY.getKey()),
+                exception.getMessage());
+        // no PIN is generated nor sent, and the order is left untouched
+        assertEquals(status, order.getStatus());
+        verifyNoInteractions(notificationGenerator);
         verify(orderPersistence, never()).saveOrder(any());
     }
 

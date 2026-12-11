@@ -1,6 +1,7 @@
 package com.food.mall.square.infrastructure.out.jpa.entity.builder;
 
 import com.food.mall.square.domain.model.OrderStatus;
+import com.food.mall.square.domain.model.builder.OrderModelTestBuilder;
 import com.food.mall.square.infrastructure.out.jpa.entity.OrderDishEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.OrderEntity;
 import com.food.mall.square.infrastructure.out.jpa.entity.RestaurantEntity;
@@ -11,6 +12,8 @@ import java.util.List;
 
 public class OrderEntityTestBuilder {
 
+    public static final String PIN = "0427";
+
     private Long id = 1L;
     private Long clientId = 3L;
     private LocalDateTime dateTime = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
@@ -18,6 +21,7 @@ public class OrderEntityTestBuilder {
     private Long chefId = null;
     private RestaurantEntity restaurant = RestaurantEntityTestBuilder.aRestaurant().build();
     private List<OrderDishEntity> dishes = List.of(OrderDishEntityTestBuilder.anOrderDish().build());
+    private String pin = PIN;
 
     private OrderEntityTestBuilder() {
     }
@@ -68,6 +72,11 @@ public class OrderEntityTestBuilder {
         return this;
     }
 
+    public OrderEntityTestBuilder withPin(String pin) {
+        this.pin = pin;
+        return this;
+    }
+
     public OrderEntity build() {
         return OrderEntity.builder()
                 .id(id)
@@ -78,6 +87,7 @@ public class OrderEntityTestBuilder {
                 .restaurant(restaurant)
                 // mutable copy, as JPA expects for a @OneToMany collection
                 .dishes(new ArrayList<>(dishes))
+                .pin(pin)
                 .build();
     }
 }
