@@ -8,6 +8,7 @@ import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
+import com.food.mall.square.domain.exception.NotOrderOwnerException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.DishModel;
 import com.food.mall.square.domain.model.OrderDishModel;
@@ -72,6 +73,10 @@ class OrderUseCaseTest {
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
     private static final String PIN = "0427";
     private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
+    private static final Long OTHER_CLIENT_ID = 8L;
+    private static final String NOT_ORDER_OWNER_MESSAGE = "No puedes cancelar un pedido que no es tuyo";
+    private static final String ORDER_NOT_CANCELLABLE_MESSAGE =
+            "Lo sentimos, tu pedido ya está en preparación y no puede cancelarse";
 
     // Date returned by the mocked DateUtil: predictable in every run
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
@@ -529,6 +534,85 @@ class OrderUseCaseTest {
         verify(orderPersistence, never()).saveOrder(any());
     }
 
+    // ---------- Cancel order ----------
+
+    @Test
+    void markOrderAsCancelledShouldSaveTheOrderAsCancelled() {
+        OrderModel order = givenOrderOfClient(OrderStatus.PENDING);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+
+        orderUseCase.markOrderAsCancelled(ORDER_ID);
+
+        ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
+        verify(orderPersistence).saveOrder(captor.capture());
+        OrderModel saved = captor.getValue();
+        assertSame(order, saved);
+        assertEquals(OrderStatus.CANCELLED, saved.getStatus());
+        // only the status changes
+        assertThat(saved).usingRecursiveComparison()
+                .isEqualTo(OrderModelTestBuilder.anOrder()
+                        .withId(ORDER_ID)
+                        .withClientId(CLIENT_ID)
+                        .withStatus(OrderStatus.CANCELLED)
+                        .build());
+    }
+
+    @Test
+    void markOrderAsCancelledShouldValidateEverythingBeforeSaving() {
+        OrderModel order = givenOrderOfClient(OrderStatus.PENDING);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+
+        orderUseCase.markOrderAsCancelled(ORDER_ID);
+
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence);
+        inOrder.verify(authenticatedUser).getAuthenticatedUserId();
+        inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
+        inOrder.verify(orderPersistence).saveOrder(order);
+        // the client cancels their own order: no restaurant check and no notification
+        verifyNoInteractions(restaurantService, notificationGenerator);
+    }
+
+    @Test
+    void markOrderAsCancelledShouldPropagateExceptionWhenOrderDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("order not found");
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+        when(orderPersistence.getOrderById(ORDER_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> orderUseCase.markOrderAsCancelled(ORDER_ID));
+
+        assertSame(notFound, thrown);
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void markOrderAsCancelledShouldThrowNotOrderOwnerExceptionWhenOrderBelongsToAnotherClient() {
+        OrderModel order = givenOrderOfClient(OrderStatus.PENDING);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(OTHER_CLIENT_ID);
+
+        NotOrderOwnerException exception = assertThrows(NotOrderOwnerException.class,
+                () -> orderUseCase.markOrderAsCancelled(ORDER_ID));
+
+        assertEquals(NOT_ORDER_OWNER_MESSAGE, exception.getMessage());
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsCancelledShouldThrowInvalidTransitionWithFixedMessageWhenOrderIsNotPending(OrderStatus status) {
+        OrderModel order = givenOrderOfClient(status);
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+
+        InvalidOrderStatusTransitionException exception = assertThrows(InvalidOrderStatusTransitionException.class,
+                () -> orderUseCase.markOrderAsCancelled(ORDER_ID));
+
+        // same message for every status, as the user story requires
+        assertEquals(ORDER_NOT_CANCELLABLE_MESSAGE, exception.getMessage());
+        assertEquals(status, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
     // ---------- Helpers ----------
 
     private void givenRestaurantExists() {
@@ -569,6 +653,16 @@ class OrderUseCaseTest {
                 .withRestaurantId(RESTAURANT_ID)
                 .withStatus(status)
                 .withPin(pin)
+                .build();
+        when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
+        return order;
+    }
+
+    private OrderModel givenOrderOfClient(OrderStatus status) {
+        OrderModel order = OrderModelTestBuilder.anOrder()
+                .withId(ORDER_ID)
+                .withClientId(CLIENT_ID)
+                .withStatus(status)
                 .build();
         when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
         return order;

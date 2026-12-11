@@ -10,6 +10,7 @@ import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.impl.OrderHandler;
 import com.food.mall.square.application.mapper.IOrderDtoMapper;
 import com.food.mall.square.domain.api.IOrderServicePort;
+import com.food.mall.square.domain.exception.NotOrderOwnerException;
 import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
@@ -230,6 +231,28 @@ class OrderHandlerTest {
                 () -> orderHandler.markOrderAsDelivered(ORDER_ID, delivery));
 
         assertSame(invalidPin, thrown);
+        verifyNoInteractions(orderDtoMapper);
+    }
+
+    // ---------- Cancel order ----------
+
+    @Test
+    void markOrderAsCancelledShouldDelegateToTheServiceWithoutMappingAnything() {
+        orderHandler.markOrderAsCancelled(ORDER_ID);
+
+        verify(orderService).markOrderAsCancelled(ORDER_ID);
+        verifyNoInteractions(orderDtoMapper);
+    }
+
+    @Test
+    void markOrderAsCancelledShouldPropagateExceptionFromTheService() {
+        NotOrderOwnerException notOwner = new NotOrderOwnerException("No puedes cancelar un pedido que no es tuyo");
+        doThrow(notOwner).when(orderService).markOrderAsCancelled(ORDER_ID);
+
+        NotOrderOwnerException thrown = assertThrows(NotOrderOwnerException.class,
+                () -> orderHandler.markOrderAsCancelled(ORDER_ID));
+
+        assertSame(notOwner, thrown);
         verifyNoInteractions(orderDtoMapper);
     }
 }

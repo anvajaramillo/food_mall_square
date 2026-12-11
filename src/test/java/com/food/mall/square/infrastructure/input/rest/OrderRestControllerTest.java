@@ -9,6 +9,7 @@ import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
 import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IOrderHandler;
+import com.food.mall.square.domain.exception.NotOrderOwnerException;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidPinException;
@@ -96,6 +97,10 @@ class OrderRestControllerTest {
             .formatted(OrderStatus.PENDING.getKey(), OrderStatus.READY.getKey());
     private static final String CLIENT_NOT_FOUND_MESSAGE = "El cliente del pedido no existe";
     private static final String NOTIFICATION_NOT_SENT_MESSAGE = "No se pudo enviar el mensaje al cliente";
+    private static final String CANCELLED_URL = ORDERS_URL + "/{orderId}/cancelled";
+    private static final String NOT_ORDER_OWNER_MESSAGE = "No puedes cancelar un pedido que no es tuyo";
+    private static final String ORDER_NOT_CANCELLABLE_MESSAGE =
+            "Lo sentimos, tu pedido ya está en preparación y no puede cancelarse";
 
     private static final String VALIDATION_ERROR_MESSAGE = "La solicitud tiene datos inválidos";
     private static final String MALFORMED_REQUEST_MESSAGE = "El cuerpo de la solicitud no es válido o tiene un formato incorrecto";
@@ -979,6 +984,96 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
+    // ========== Cancel order ==========
+
+    @Test
+    @WithAnonymousUser
+    void markOrderAsCancelledShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsCancelled(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = CLIENT, mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsCancelledShouldReturnForbiddenWhenUserIsNotClient(Role role) throws Exception {
+        mockMvc.perform(patch(CANCELLED_URL, ORDER_ID).with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsCancelled(any());
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnNoContentAndCallTheHandler() throws Exception {
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(orderHandler).markOrderAsCancelled(ORDER_ID);
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnNotFoundWhenOrderDoesNotExist() throws Exception {
+        doThrow(new OrderNotFoundException(ORDER_NOT_FOUND_MESSAGE)).when(orderHandler).markOrderAsCancelled(ORDER_ID);
+
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(ORDER_NOT_FOUND_MESSAGE));
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnForbiddenWhenOrderBelongsToAnotherClient() throws Exception {
+        doThrow(new NotOrderOwnerException(NOT_ORDER_OWNER_MESSAGE)).when(orderHandler).markOrderAsCancelled(ORDER_ID);
+
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(NOT_ORDER_OWNER_MESSAGE));
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnConflictWhenOrderIsNotPending() throws Exception {
+        doThrow(new InvalidOrderStatusTransitionException(ORDER_NOT_CANCELLABLE_MESSAGE))
+                .when(orderHandler).markOrderAsCancelled(ORDER_ID);
+
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(ORDER_NOT_CANCELLABLE_MESSAGE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void markOrderAsCancelledShouldReturnBadRequestWhenOrderIdIsNotPositive(long orderId) throws Exception {
+        performMarkOrderAsCancelled(orderId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.orderId").value(ORDER_ID_POSITIVE_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsCancelled(any());
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnBadRequestWhenOrderIdIsNotNumeric() throws Exception {
+        mockMvc.perform(patch(CANCELLED_URL, "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(ORDER_ID_PARAM)));
+
+        verify(orderHandler, never()).markOrderAsCancelled(any());
+    }
+
+    @Test
+    void markOrderAsCancelledShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
+        doThrow(new IllegalStateException("unexpected")).when(orderHandler).markOrderAsCancelled(ORDER_ID);
+
+        performMarkOrderAsCancelled(ORDER_ID)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateOrder(String body) throws Exception {
@@ -1018,5 +1113,9 @@ class OrderRestControllerTest {
         return patch(DELIVERED_URL, orderId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    private ResultActions performMarkOrderAsCancelled(Long orderId) throws Exception {
+        return mockMvc.perform(patch(CANCELLED_URL, orderId));
     }
 }
