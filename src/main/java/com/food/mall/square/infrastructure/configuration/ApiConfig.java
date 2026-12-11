@@ -5,6 +5,7 @@ import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
+import com.food.mall.square.domain.commonutil.NotificationGenerator;
 import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.ICategoryPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
@@ -12,6 +13,7 @@ import com.food.mall.square.domain.spi.persistence.IOrderPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantEmployeePersistencePort;
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
+import com.food.mall.square.domain.spi.webclient.INotificationWebClientPort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 import com.food.mall.square.domain.usecase.CategoryUseCase;
 import com.food.mall.square.domain.usecase.DishUseCase;
@@ -20,6 +22,7 @@ import com.food.mall.square.domain.usecase.RestaurantUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.ZoneId;
 
@@ -60,8 +63,9 @@ public class ApiConfig {
                                           IDishServicePort dishService,
                                           IRestaurantServicePort restaurantService,
                                           IAuthenticatedUserPort authenticatedUser,
+                                          NotificationGenerator notificationGenerator,
                                           DateUtil dateUtil) {
-        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser, dateUtil);
+        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser, notificationGenerator, dateUtil);
     }
 
     @Bean
@@ -72,6 +76,12 @@ public class ApiConfig {
     @Bean
     public DateUtil dateUtil(Clock clock) {
         return new DateUtil(clock);
+    }
+
+    @Bean
+    public NotificationGenerator notificationGenerator(IUserWebClientPort userClient,
+                                              INotificationWebClientPort notificationClient) {
+        return new NotificationGenerator(userClient, notificationClient, new SecureRandom());
     }
 
 }

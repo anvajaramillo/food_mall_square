@@ -10,5 +10,7 @@ public interface IOrderServicePort {
 
     PageModel<OrderModel> getOrdersByRestaurantAndStatus(Long restaurantId, OrderStatus status, int page, int size);
 
-    PageModel<OrderModel> assignChef(Long orderId);
+    PageModel<OrderModel> markOrderAsInPreparation(Long orderId);
+
+    void markOrderAsReady(Long orderId);
 }

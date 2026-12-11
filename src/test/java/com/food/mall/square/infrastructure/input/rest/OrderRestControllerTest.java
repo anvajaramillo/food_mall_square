@@ -63,7 +63,7 @@ class OrderRestControllerTest {
     static final String EMPLOYEE = "EMPLOYEE";
 
     private static final String ORDERS_URL = "/api/v1/orders";
-    private static final String ORDER_CHEF_URL = ORDERS_URL + "/{orderId}/chef";
+    private static final String IN_PREPARATION_URL = ORDERS_URL + "/{orderId}/in-preparation";
     private static final Long ORDER_ID = 1L;
     private static final String ORDER_ID_PARAM = "orderId";
     private static final String ORDER_ID_POSITIVE_MESSAGE = "El id del pedido debe ser mayor a 0";
@@ -582,36 +582,36 @@ class OrderRestControllerTest {
 
     @Test
     @WithAnonymousUser
-    void assignChefShouldReturnUnauthorizedWithoutToken() throws Exception {
-        performAssignChef(ORDER_ID)
+    void markOrderAsInPreparationShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
 
-        verify(orderHandler, never()).assignChef(any());
+        verify(orderHandler, never()).markOrderAsInPreparation(any());
     }
 
     @ParameterizedTest
     @EnumSource(value = Role.class, names = EMPLOYEE, mode = EnumSource.Mode.EXCLUDE)
-    void assignChefShouldReturnForbiddenWhenUserIsNotEmployee(Role role) throws Exception {
-        mockMvc.perform(patch(ORDER_CHEF_URL, ORDER_ID).with(user(TEST_USER).roles(role.name())))
+    void markOrderAsInPreparationShouldReturnForbiddenWhenUserIsNotEmployee(Role role) throws Exception {
+        mockMvc.perform(patch(IN_PREPARATION_URL, ORDER_ID).with(user(TEST_USER).roles(role.name())))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
 
-        verify(orderHandler, never()).assignChef(any());
+        verify(orderHandler, never()).markOrderAsInPreparation(any());
     }
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnThePageOfOrdersInPreparation() throws Exception {
+    void markOrderAsInPrepartionShouldReturnThePageOfOrdersInPreparation() throws Exception {
         OrderResponseDto assigned = OrderResponseDtoTestBuilder.anOrderResponse()
                 .withId(ORDER_ID)
                 .withChefId(4L)
                 .withStatus(OrderStatus.IN_PREPARATION.getKey())
                 .build();
         PageResponseDto<OrderResponseDto> page = new PageResponseDto<>(List.of(assigned), 1, 10, 1, true, true);
-        when(orderHandler.assignChef(ORDER_ID)).thenReturn(page);
+        when(orderHandler.markOrderAsInPreparation(ORDER_ID)).thenReturn(page);
 
-        performAssignChef(ORDER_ID)
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(ORDER_ID))
@@ -620,15 +620,15 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(10));
 
-        verify(orderHandler).assignChef(ORDER_ID);
+        verify(orderHandler).markOrderAsInPreparation(ORDER_ID);
     }
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnNotFoundWhenOrderDoesNotExist() throws Exception {
-        when(orderHandler.assignChef(ORDER_ID)).thenThrow(new OrderNotFoundException(ORDER_NOT_FOUND_MESSAGE));
+    void markOrderAsInPrepartionShouldReturnNotFoundWhenOrderDoesNotExist() throws Exception {
+        when(orderHandler.markOrderAsInPreparation(ORDER_ID)).thenThrow(new OrderNotFoundException(ORDER_NOT_FOUND_MESSAGE));
 
-        performAssignChef(ORDER_ID)
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value(ORDER_NOT_FOUND_MESSAGE));
@@ -636,22 +636,22 @@ class OrderRestControllerTest {
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnForbiddenWhenEmployeeDoesNotWorkInTheRestaurant() throws Exception {
-        when(orderHandler.assignChef(ORDER_ID))
+    void markOrderAsInPrepartionShouldReturnForbiddenWhenEmployeeDoesNotWorkInTheRestaurant() throws Exception {
+        when(orderHandler.markOrderAsInPreparation(ORDER_ID))
                 .thenThrow(new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE));
 
-        performAssignChef(ORDER_ID)
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(NO_RESTAURANT_EMPLOYEE_MESSAGE));
     }
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnConflictWhenOrderIsNotPending() throws Exception {
-        when(orderHandler.assignChef(ORDER_ID))
+    void markOrderAsInPrepartionShouldReturnConflictWhenOrderIsNotPending() throws Exception {
+        when(orderHandler.markOrderAsInPreparation(ORDER_ID))
                 .thenThrow(new InvalidOrderStatusTransitionException(INVALID_TRANSITION_MESSAGE));
 
-        performAssignChef(ORDER_ID)
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value(INVALID_TRANSITION_MESSAGE));
@@ -660,30 +660,30 @@ class OrderRestControllerTest {
     @ParameterizedTest
     @ValueSource(longs = {0, -1})
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnBadRequestWhenOrderIdIsNotPositive(long orderId) throws Exception {
-        performAssignChef(orderId)
+    void markOrderAsInPrepartionShouldReturnBadRequestWhenOrderIdIsNotPositive(long orderId) throws Exception {
+        performMarkOrderAsInPreparation(orderId)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.orderId").value(ORDER_ID_POSITIVE_MESSAGE));
 
-        verify(orderHandler, never()).assignChef(any());
+        verify(orderHandler, never()).markOrderAsInPreparation(any());
     }
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnBadRequestWhenOrderIdIsNotNumeric() throws Exception {
-        mockMvc.perform(patch(ORDER_CHEF_URL, "abc"))
+    void markOrderAsInPrepartionShouldReturnBadRequestWhenOrderIdIsNotNumeric() throws Exception {
+        mockMvc.perform(patch(IN_PREPARATION_URL, "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(ORDER_ID_PARAM)));
 
-        verify(orderHandler, never()).assignChef(any());
+        verify(orderHandler, never()).markOrderAsInPreparation(any());
     }
 
     @Test
     @WithMockUser(roles = EMPLOYEE)
-    void assignChefShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
-        when(orderHandler.assignChef(ORDER_ID)).thenThrow(new IllegalStateException("unexpected"));
+    void markOrderAsInPreparationShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
+        when(orderHandler.markOrderAsInPreparation(ORDER_ID)).thenThrow(new IllegalStateException("unexpected"));
 
-        performAssignChef(ORDER_ID)
+        performMarkOrderAsInPreparation(ORDER_ID)
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
@@ -711,7 +711,7 @@ class OrderRestControllerTest {
                 .param(SIZE_PARAM, String.valueOf(size));
     }
 
-    private ResultActions performAssignChef(Long orderId) throws Exception {
-        return mockMvc.perform(patch(ORDER_CHEF_URL, orderId));
+    private ResultActions performMarkOrderAsInPreparation(Long orderId) throws Exception {
+        return mockMvc.perform(patch(IN_PREPARATION_URL, orderId));
     }
 }

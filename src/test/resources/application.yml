@@ -16,6 +16,8 @@ spring:
 clients:
   users:
     base-url: http://localhost:8081
+  messages:
+    base-url: http://localhost:8083
 
 security:
   jwt:

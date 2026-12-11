@@ -34,8 +34,13 @@ public class OrderHandler implements IOrderHandler {
     }
 
     @Override
-    public PageResponseDto<OrderResponseDto> assignChef(Long orderId) {
+    public PageResponseDto<OrderResponseDto> markOrderAsInPreparation(Long orderId) {
         // the response is the first page of the restaurant's orders in preparation
-        return orderDtoMapper.toPageResponse(orderService.assignChef(orderId), orderDtoMapper::toResponseList);
+        return orderDtoMapper.toPageResponse(orderService.markOrderAsInPreparation(orderId), orderDtoMapper::toResponseList);
+    }
+
+    @Override
+    public void markOrderAsReady(Long orderId) {
+        orderService.markOrderAsReady(orderId);
     }
 }

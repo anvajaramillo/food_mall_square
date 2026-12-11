@@ -75,9 +75,27 @@ public class OrderRestController {
     @ApiResponse(responseCode = "404", description = "El pedido no existe")
     @ApiResponse(responseCode = "409", description = "El pedido no está en estado PENDIENTE")
     @PreAuthorize("hasRole('EMPLOYEE')")
-    @PatchMapping("/{orderId}/chef")
-    public ResponseEntity<PageResponseDto<OrderResponseDto>> assignChef(
+    @PatchMapping("/{orderId}/in-preparation")
+    public ResponseEntity<PageResponseDto<OrderResponseDto>> markOrderAsInPreparation(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
-        return ResponseEntity.ok(orderHandler.assignChef(orderId));
+        return ResponseEntity.ok(orderHandler.markOrderAsInPreparation(orderId));
+    }
+
+    @Operation(summary = "Marcar pedido como listo",
+            description = "Pasa un pedido de EN_PREPARACION a LISTO y le envía al cliente un SMS con el PIN "
+                    + "para reclamarlo. Si el SMS no se puede enviar, el pedido no cambia de estado.")
+    @ApiResponse(responseCode = "204", description = "Pedido listo y cliente notificado")
+    @ApiResponse(responseCode = "400", description = "El id del pedido no es válido")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es empleado o no pertenece al restaurante del pedido")
+    @ApiResponse(responseCode = "404", description = "El pedido o su cliente no existen")
+    @ApiResponse(responseCode = "409", description = "El pedido no está en estado EN_PREPARACION")
+    @ApiResponse(responseCode = "503", description = "No se pudo enviar el SMS al cliente")
+    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PatchMapping("/{orderId}/ready")
+    public ResponseEntity<Void> markOrderAsReady(
+            @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
+        orderHandler.markOrderAsReady(orderId);
+        return ResponseEntity.noContent().build();
     }
 }

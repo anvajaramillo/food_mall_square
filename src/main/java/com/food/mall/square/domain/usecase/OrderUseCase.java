@@ -4,6 +4,7 @@ import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
+import com.food.mall.square.domain.commonutil.NotificationGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
@@ -32,17 +33,20 @@ public class OrderUseCase implements IOrderServicePort {
     private final IDishServicePort dishService;
     private final IRestaurantServicePort restaurantService;
     private final IAuthenticatedUserPort authenticatedUser;
+    private final NotificationGenerator notificationGenerator;
     private final DateUtil dateUtil;
 
     public OrderUseCase(IOrderPersistencePort orderPersistence,
                         IDishServicePort dishService,
                         IRestaurantServicePort restaurantService,
                         IAuthenticatedUserPort authenticatedUser,
+                        NotificationGenerator notificationGenerator,
                         DateUtil dateUtil) {
         this.orderPersistence = orderPersistence;
         this.dishService = dishService;
         this.restaurantService = restaurantService;
         this.authenticatedUser = authenticatedUser;
+        this.notificationGenerator = notificationGenerator;
         this.dateUtil = dateUtil;
     }
 
@@ -98,7 +102,7 @@ public class OrderUseCase implements IOrderServicePort {
     }
 
     @Override
-    public PageModel<OrderModel> assignChef(Long orderId) {
+    public PageModel<OrderModel> markOrderAsInPreparation(Long orderId) {
         // the chef is the employee in the token
         Long employeeId = authenticatedUser.getAuthenticatedUserId();
         // fails with 404 when the order does not exist
@@ -111,6 +115,22 @@ public class OrderUseCase implements IOrderServicePort {
         orderPersistence.saveOrder(order);
         return orderPersistence.getOrdersByRestaurantAndStatus(order.getRestaurantId(),
                 OrderStatus.IN_PREPARATION, DEFAULT_ORDERS_PAGE, DEFAULT_ORDERS_SIZE);
+    }
+
+    @Override
+    public void markOrderAsReady(Long orderId) {
+        Long employeeId = authenticatedUser.getAuthenticatedUserId();
+        // fails with 404 when the order does not exist
+        OrderModel order = orderPersistence.getOrderById(orderId);
+        validateEmployeeOfRestaurant(employeeId, order.getRestaurantId());
+        validateTransition(order.getStatus(), OrderStatus.READY);
+
+        String pin = notificationGenerator.generatePin();
+        notificationGenerator.sendNotification(order.getClientId(), pin);
+        // if the SMS fails the exception stops the flow and the order is not marked as ready
+        order.setPin(pin);
+        order.setStatus(OrderStatus.READY);
+        orderPersistence.saveOrder(order);
     }
 
     private void validateTransition(OrderStatus current, OrderStatus target) {

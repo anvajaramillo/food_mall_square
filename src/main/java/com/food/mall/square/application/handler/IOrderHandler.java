@@ -10,5 +10,7 @@ public interface IOrderHandler {
 
     PageResponseDto<OrderResponseDto> getOrdersByRestaurantAndStatus(Long restaurantId, String status, int page, int size);
 
-    PageResponseDto<OrderResponseDto> assignChef(Long orderId);
+    PageResponseDto<OrderResponseDto> markOrderAsInPreparation(Long orderId);
+
+    void markOrderAsReady(Long orderId);
 }

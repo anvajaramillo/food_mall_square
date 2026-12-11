@@ -11,6 +11,7 @@ import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundExc
 import com.food.mall.square.infrastructure.out.jpa.exception.DishNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.OrderNotFoundException;
 import com.food.mall.square.infrastructure.out.jpa.exception.RestaurantNotFoundException;
+import com.food.mall.square.infrastructure.out.webclient.exception.NotificationDeliveryException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -146,6 +147,13 @@ public class ControllerAdvisor {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
+    }
+
+    // 503: the SMS could not be sent (messaging service down, timeout or SNS failure); the order is not marked as ready
+    @ExceptionHandler(NotificationDeliveryException.class)
+    public ResponseEntity<ErrorResponse> handleNotificationDelivery(NotificationDeliveryException ex) {
+        log.error("No se pudo enviar la notificación al cliente", ex);
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), Map.of());
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, Map<String, String> errors) {

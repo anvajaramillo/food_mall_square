@@ -154,27 +154,27 @@ class OrderHandlerTest {
     // ---------- Assign chef ----------
 
     @Test
-    void assignChefShouldCallServiceAndReturnThePageOfOrdersInPreparation() {
-        when(orderService.assignChef(ORDER_ID)).thenReturn(ordersPage);
+    void markOrderAsInPreparationShouldCallServiceAndReturnThePageOfOrdersInPreparation() {
+        when(orderService.markOrderAsInPreparation(ORDER_ID)).thenReturn(ordersPage);
         // toPageResponse is a default method: the mock must run the real code to copy the pagination info
         when(orderDtoMapper.toPageResponse(any(), any())).thenCallRealMethod();
         when(orderDtoMapper.toResponseList(orders)).thenReturn(List.of(response));
 
-        PageResponseDto<OrderResponseDto> result = orderHandler.assignChef(ORDER_ID);
+        PageResponseDto<OrderResponseDto> result = orderHandler.markOrderAsInPreparation(ORDER_ID);
 
         assertEquals(List.of(response), result.content());
         assertEquals(PAGE, result.page());
         assertEquals(SIZE, result.size());
-        verify(orderService).assignChef(ORDER_ID);
+        verify(orderService).markOrderAsInPreparation(ORDER_ID);
     }
 
     @Test
-    void assignChefShouldPropagateExceptionAndNotMapResponse() {
+    void markOrderAsInPreparationShouldPropagateExceptionAndNotMapResponse() {
         OrderNotFoundException notFound = new OrderNotFoundException("El pedido no existe");
-        when(orderService.assignChef(ORDER_ID)).thenThrow(notFound);
+        when(orderService.markOrderAsInPreparation(ORDER_ID)).thenThrow(notFound);
 
         OrderNotFoundException thrown = assertThrows(OrderNotFoundException.class,
-                () -> orderHandler.assignChef(ORDER_ID));
+                () -> orderHandler.markOrderAsInPreparation(ORDER_ID));
 
         assertSame(notFound, thrown);
         verify(orderDtoMapper, never()).toPageResponse(any(), any());

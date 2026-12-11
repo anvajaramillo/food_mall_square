@@ -225,12 +225,12 @@ class OrderUseCaseTest {
     // ---------- Assign chef ----------
 
     @Test
-    void assignChefShouldSetTheEmployeeAsChefAndMoveOrderToInPreparation() {
+    void markOrderAsInPreparationAndMoveOrderToInPreparation() {
         OrderModel pendingOrder = givenOrderOfRestaurant(OrderStatus.PENDING);
         givenEmployeeOfRestaurant(true);
         givenOrdersInPreparationPage();
 
-        orderUseCase.assignChef(ORDER_ID);
+        orderUseCase.markOrderAsInPreparation(ORDER_ID);
 
         ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
         verify(orderPersistence).saveOrder(captor.capture());
@@ -241,12 +241,12 @@ class OrderUseCaseTest {
     }
 
     @Test
-    void assignChefShouldReturnTheFirstPageOfOrdersInPreparationOfTheRestaurant() {
+    void markOrderAsInPreparationShouldReturnTheFirstPageOfOrdersInPreparationOfTheRestaurant() {
         givenOrderOfRestaurant(OrderStatus.PENDING);
         givenEmployeeOfRestaurant(true);
         PageModel<OrderModel> page = givenOrdersInPreparationPage();
 
-        PageModel<OrderModel> result = orderUseCase.assignChef(ORDER_ID);
+        PageModel<OrderModel> result = orderUseCase.markOrderAsInPreparation(ORDER_ID);
 
         assertSame(page, result);
         verify(orderPersistence).getOrdersByRestaurantAndStatus(
@@ -254,12 +254,12 @@ class OrderUseCaseTest {
     }
 
     @Test
-    void assignChefShouldValidateEverythingBeforeSavingAndListAfterSaving() {
+    void markOrderAsInPreparationShouldValidateEverythingBeforeSavingAndListAfterSaving() {
         givenOrderOfRestaurant(OrderStatus.PENDING);
         givenEmployeeOfRestaurant(true);
         givenOrdersInPreparationPage();
 
-        orderUseCase.assignChef(ORDER_ID);
+        orderUseCase.markOrderAsInPreparation(ORDER_ID);
 
         InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService);
         order.verify(authenticatedUser).getAuthenticatedUserId();
@@ -271,12 +271,12 @@ class OrderUseCaseTest {
     }
 
     @Test
-    void assignChefShouldPropagateExceptionWhenOrderDoesNotExist() {
+    void markOrderAsInPreparationShouldPropagateExceptionWhenOrderDoesNotExist() {
         RuntimeException notFound = new RuntimeException("order not found");
         when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
         when(orderPersistence.getOrderById(ORDER_ID)).thenThrow(notFound);
 
-        RuntimeException thrown = assertThrows(RuntimeException.class, () -> orderUseCase.assignChef(ORDER_ID));
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> orderUseCase.markOrderAsInPreparation(ORDER_ID));
 
         assertSame(notFound, thrown);
         verifyNoInteractions(restaurantService);
@@ -284,12 +284,12 @@ class OrderUseCaseTest {
     }
 
     @Test
-    void assignChefShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
+    void markOrderAsInPreparationShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
         givenOrderOfRestaurant(OrderStatus.PENDING);
         givenEmployeeOfRestaurant(false);
 
         NoRestaurantEmployeeException exception = assertThrows(NoRestaurantEmployeeException.class,
-                () -> orderUseCase.assignChef(ORDER_ID));
+                () -> orderUseCase.markOrderAsInPreparation(ORDER_ID));
 
         assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
         verify(orderPersistence, never()).saveOrder(any());
@@ -298,12 +298,12 @@ class OrderUseCaseTest {
 
     @ParameterizedTest
     @EnumSource(value = OrderStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
-    void assignChefShouldThrowInvalidTransitionWhenOrderIsNotPending(OrderStatus status) {
+    void markOrderAsInPreparationShouldThrowInvalidTransitionWhenOrderIsNotPending(OrderStatus status) {
         OrderModel order = givenOrderOfRestaurant(status);
         givenEmployeeOfRestaurant(true);
 
         InvalidOrderStatusTransitionException exception = assertThrows(InvalidOrderStatusTransitionException.class,
-                () -> orderUseCase.assignChef(ORDER_ID));
+                () -> orderUseCase.markOrderAsInPreparation(ORDER_ID));
 
         assertEquals(INVALID_STATUS_TRANSITION_MESSAGE.formatted(status.getKey(), OrderStatus.IN_PREPARATION.getKey()),
                 exception.getMessage());
