@@ -13,4 +13,6 @@ public interface IOrderServicePort {
     PageModel<OrderModel> markOrderAsInPreparation(Long orderId);
 
     void markOrderAsReady(Long orderId);
+
+    void markOrderAsDelivered(Long orderId, String pin);
 }

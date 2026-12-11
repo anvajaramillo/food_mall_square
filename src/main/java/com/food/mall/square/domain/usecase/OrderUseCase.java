@@ -7,6 +7,7 @@ import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.commonutil.NotificationGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
+import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderDishModel;
@@ -25,6 +26,7 @@ public class OrderUseCase implements IOrderServicePort {
     private static final String DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE = "Uno o más platos no existen o no pertenecen a este restaurante";
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
     private static final String INVALID_STATUS_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s";
+    private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
     // the response of the chef assignment is the first page of the orders in preparation
     private static final int DEFAULT_ORDERS_PAGE = 1;
     private static final int DEFAULT_ORDERS_SIZE = 10;
@@ -131,6 +133,26 @@ public class OrderUseCase implements IOrderServicePort {
         order.setPin(pin);
         order.setStatus(OrderStatus.READY);
         orderPersistence.saveOrder(order);
+    }
+
+    @Override
+    public void markOrderAsDelivered(Long orderId, String pin) {
+        Long employeeId = authenticatedUser.getAuthenticatedUserId();
+        // fails with 404 when the order does not exist
+        OrderModel order = orderPersistence.getOrderById(orderId);
+        validateEmployeeOfRestaurant(employeeId, order.getRestaurantId());
+        // the status goes first: an order that is not ready answers 409, not a PIN error
+        validateTransition(order.getStatus(), OrderStatus.DELIVERED);
+        validatePin(pin, order.getPin());
+        order.setStatus(OrderStatus.DELIVERED);
+        orderPersistence.saveOrder(order);
+    }
+
+    // The employee types the PIN the client received by SMS; attempts are unlimited
+    private void validatePin(String typedPin, String orderPin) {
+        if (!typedPin.equals(orderPin)) {
+            throw new InvalidPinException(INVALID_PIN_MESSAGE);
+        }
     }
 
     private void validateTransition(OrderStatus current, OrderStatus target) {

@@ -2,6 +2,7 @@ package com.food.mall.square.infrastructure.exceptionhandler;
 
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
+import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
@@ -143,9 +144,11 @@ public class ControllerAdvisor {
         return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
     }
 
-    // 400: unknown order status key (e.g. status=FOO), thrown by OrderStatus.fromKey
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+    // 400: business errors whose message goes straight to the client
+    // - IllegalArgumentException: unknown order status key (e.g. status=FOO), thrown by OrderStatus.fromKey
+    // - InvalidPinException: the PIN typed by the employee does not match the one sent to the client
+    @ExceptionHandler({IllegalArgumentException.class, InvalidPinException.class})
+    public ResponseEntity<ErrorResponse> handleBadRequest(RuntimeException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
     }
 

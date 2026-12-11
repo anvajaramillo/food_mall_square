@@ -1,5 +1,6 @@
 package com.food.mall.square.infrastructure.input.rest;
 
+import com.food.mall.square.application.dto.request.OrderDeliveryRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
 import com.food.mall.square.application.dto.response.PageResponseDto;
@@ -96,6 +97,24 @@ public class OrderRestController {
     public ResponseEntity<Void> markOrderAsReady(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
         orderHandler.markOrderAsReady(orderId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Entregar pedido",
+            description = "Pasa un pedido de LISTO a ENTREGADO cuando el empleado digita el PIN que el cliente "
+                    + "recibió por SMS.")
+    @ApiResponse(responseCode = "204", description = "Pedido entregado")
+    @ApiResponse(responseCode = "400", description = "El id del pedido no es válido, falta el PIN, no tiene 4 dígitos o no coincide")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es empleado o no pertenece al restaurante del pedido")
+    @ApiResponse(responseCode = "404", description = "El pedido no existe")
+    @ApiResponse(responseCode = "409", description = "El pedido no está en estado LISTO")
+    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PatchMapping("/{orderId}/delivered")
+    public ResponseEntity<Void> markOrderAsDelivered(
+            @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId,
+            @Valid @RequestBody OrderDeliveryRequestDto delivery) {
+        orderHandler.markOrderAsDelivered(orderId, delivery);
         return ResponseEntity.noContent().build();
     }
 }

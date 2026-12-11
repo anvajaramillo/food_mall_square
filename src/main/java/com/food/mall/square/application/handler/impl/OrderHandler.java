@@ -1,5 +1,6 @@
 package com.food.mall.square.application.handler.impl;
 
+import com.food.mall.square.application.dto.request.OrderDeliveryRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
 import com.food.mall.square.application.dto.response.PageResponseDto;
@@ -42,5 +43,10 @@ public class OrderHandler implements IOrderHandler {
     @Override
     public void markOrderAsReady(Long orderId) {
         orderService.markOrderAsReady(orderId);
+    }
+
+    @Override
+    public void markOrderAsDelivered(Long orderId, OrderDeliveryRequestDto delivery) {
+        orderService.markOrderAsDelivered(orderId, delivery.pin());
     }
 }
