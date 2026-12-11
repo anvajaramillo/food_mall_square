@@ -18,6 +18,7 @@ import static com.food.mall.square.domain.model.OrderStatus.PENDING;
 import static com.food.mall.square.domain.model.OrderStatus.READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -56,10 +57,6 @@ class OrderStatusTest {
         return Stream.of(DELIVERED, CANCELLED);
     }
 
-    static Stream<OrderStatus> inProgressStatuses() {
-        return Stream.of(PENDING, IN_PREPARATION, READY);
-    }
-
     // ---------- Transitions ----------
 
     @Test
@@ -91,17 +88,28 @@ class OrderStatusTest {
     // ---------- Final / in progress ----------
 
     @ParameterizedTest
-    @MethodSource("finalStatuses")
-    void deliveredAndCancelledShouldBeFinalAndNotInProgress(OrderStatus status) {
-        assertTrue(status.isFinal());
-        assertFalse(status.isInProgress());
+    @EnumSource(OrderStatus.class)
+    void everyStatusShouldHaveItsTransitionsDefined(OrderStatus status) {
+        assertNotNull(status.allowedTransitions());
     }
 
+    // a final status is the one without outgoing transitions
     @ParameterizedTest
-    @MethodSource("inProgressStatuses")
-    void pendingInPreparationAndReadyShouldBeInProgress(OrderStatus status) {
-        assertTrue(status.isInProgress());
-        assertFalse(status.isFinal());
+    @MethodSource("finalStatuses")
+    void deliveredAndCancelledShouldHaveNoAllowedTransitions(OrderStatus status) {
+        assertTrue(status.allowedTransitions().isEmpty());
+    }
+
+    @Test
+    void inProgressStatusesShouldBePendingInPreparationAndReady() {
+        assertEquals(OrderStatus.IN_PROGRESS_STATUSES, Set.of(PENDING, IN_PREPARATION, READY));
+    }
+
+    @Test
+    void inProgressStatusesShouldNotBeModifiable() {
+        Set<OrderStatus> inProgressStatuses = OrderStatus.IN_PROGRESS_STATUSES;
+
+        assertThrows(UnsupportedOperationException.class, () -> inProgressStatuses.add(DELIVERED));
     }
 
     // ---------- Keys ----------

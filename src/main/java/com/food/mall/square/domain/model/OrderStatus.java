@@ -19,7 +19,6 @@ public enum OrderStatus {
     // Built once when the class is loaded.
     // The static block runs after all constants exist, so forward references are not a problem.
     public static final Set<OrderStatus> IN_PROGRESS_STATUSES = Collections.unmodifiableSet(EnumSet.of(PENDING, IN_PREPARATION, READY));
-    public static final Set<OrderStatus> FINAL_STATUSES = Collections.unmodifiableSet(EnumSet.of(DELIVERED, CANCELLED));
     private static final Map<OrderStatus, Set<OrderStatus>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
 
     static {
@@ -43,16 +42,6 @@ public enum OrderStatus {
 
     public boolean canTransitionTo(OrderStatus target) {
         return allowedTransitions().contains(target);
-    }
-
-    // A final status has no outgoing transitions
-    public boolean isFinal() {
-        return FINAL_STATUSES.contains(this);
-    }
-
-    // PENDING, IN_PREPARATION or READY: a client with an order in progress cannot place another one
-    public boolean isInProgress() {
-        return IN_PROGRESS_STATUSES.contains(this);
     }
 
     public static OrderStatus fromKey(String key) {

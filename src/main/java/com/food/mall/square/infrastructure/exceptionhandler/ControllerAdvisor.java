@@ -6,6 +6,7 @@ import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.InvalidRoleException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
+import com.food.mall.square.domain.exception.NotOrderOwnerException;
 import com.food.mall.square.domain.exception.NotRestaurantOwnerException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.infrastructure.out.jpa.exception.CategoryNotFoundException;
@@ -90,8 +91,11 @@ public class ControllerAdvisor {
 
     // 403: the owner tries to create or modify a dish of a restaurant that is not theirs
     // 403: the employee tries to get dishes from another restaurant
-    @ExceptionHandler({NotRestaurantOwnerException.class, NoRestaurantEmployeeException.class})
-    public ResponseEntity<ErrorResponse> handleNotRestaurantOwner(RuntimeException ex) {
+    // 403: the client tries to cancel an order that is not theirs
+    @ExceptionHandler({NotRestaurantOwnerException.class,
+            NoRestaurantEmployeeException.class,
+            NotOrderOwnerException.class})
+    public ResponseEntity<ErrorResponse> handleNoActionAllowed(RuntimeException ex) {
         return build(HttpStatus.FORBIDDEN, ex.getMessage(), Map.of());
     }
 

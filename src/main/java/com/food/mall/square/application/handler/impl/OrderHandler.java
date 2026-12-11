@@ -49,4 +49,9 @@ public class OrderHandler implements IOrderHandler {
     public void markOrderAsDelivered(Long orderId, OrderDeliveryRequestDto delivery) {
         orderService.markOrderAsDelivered(orderId, delivery.pin());
     }
+
+    @Override
+    public void markOrderAsCancelled(Long orderId) {
+        orderService.markOrderAsCancelled(orderId);
+    }
 }

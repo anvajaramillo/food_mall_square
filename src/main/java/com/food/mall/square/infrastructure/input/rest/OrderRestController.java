@@ -117,4 +117,20 @@ public class OrderRestController {
         orderHandler.markOrderAsDelivered(orderId, delivery);
         return ResponseEntity.noContent().build();
     }
+
+    @Operation(summary = "Cancelar pedido",
+            description = "El cliente cancela su propio pedido. Solo se puede cancelar mientras está PENDIENTE.")
+    @ApiResponse(responseCode = "204", description = "Pedido cancelado")
+    @ApiResponse(responseCode = "400", description = "El id del pedido no es válido")
+    @ApiResponse(responseCode = "401", description = "Falta el token o no es válido")
+    @ApiResponse(responseCode = "403", description = "El usuario no es cliente o el pedido no es suyo")
+    @ApiResponse(responseCode = "404", description = "El pedido no existe")
+    @ApiResponse(responseCode = "409", description = "El pedido ya no está PENDIENTE y no puede cancelarse")
+    @PreAuthorize("hasRole('CLIENT')")
+    @PatchMapping("/{orderId}/cancelled")
+    public ResponseEntity<Void> markOrderAsCancelled(
+            @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
+        orderHandler.markOrderAsCancelled(orderId);
+        return ResponseEntity.noContent().build();
+    }
 }

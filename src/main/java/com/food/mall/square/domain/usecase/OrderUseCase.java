@@ -9,6 +9,7 @@ import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
+import com.food.mall.square.domain.exception.NotOrderOwnerException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderDishModel;
 import com.food.mall.square.domain.model.OrderModel;
@@ -27,6 +28,8 @@ public class OrderUseCase implements IOrderServicePort {
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
     private static final String INVALID_STATUS_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s";
     private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
+    private static final String NOT_ORDER_OWNER_MESSAGE = "No puedes cancelar un pedido que no es tuyo";
+    private static final String ORDER_NOT_CANCELLABLE_MESSAGE = "Lo sentimos, tu pedido ya está en preparación y no puede cancelarse";
     // the response of the chef assignment is the first page of the orders in preparation
     private static final int DEFAULT_ORDERS_PAGE = 1;
     private static final int DEFAULT_ORDERS_SIZE = 10;
@@ -152,6 +155,33 @@ public class OrderUseCase implements IOrderServicePort {
     private void validatePin(String typedPin, String orderPin) {
         if (!typedPin.equals(orderPin)) {
             throw new InvalidPinException(INVALID_PIN_MESSAGE);
+        }
+    }
+
+    @Override
+    public void markOrderAsCancelled(Long orderId) {
+        // the client always comes from the token
+        Long clientId = authenticatedUser.getAuthenticatedUserId();
+        // fails with 404 when the order does not exist
+        OrderModel order = orderPersistence.getOrderById(orderId);
+        validateOrderOwner(clientId, order.getClientId());
+        validateCancellable(order.getStatus());
+
+        order.setStatus(OrderStatus.CANCELLED);
+        orderPersistence.saveOrder(order);
+    }
+
+    // A client can only cancel their own orders
+    private void validateOrderOwner(Long clientId, Long orderClientId) {
+        if (!clientId.equals(orderClientId)) {
+            throw new NotOrderOwnerException(NOT_ORDER_OWNER_MESSAGE);
+        }
+    }
+
+    // Only pending orders can be cancelled; the message is the same for every other status
+    private void validateCancellable(OrderStatus current) {
+        if (!current.canTransitionTo(OrderStatus.CANCELLED)) {
+            throw new InvalidOrderStatusTransitionException(ORDER_NOT_CANCELLABLE_MESSAGE);
         }
     }
 
