@@ -6,6 +6,7 @@ import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.commonutil.NotificationGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
+import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.DishModel;
@@ -70,6 +71,7 @@ class OrderUseCaseTest {
     private static final int SIZE = 10;
     private static final String NO_RESTAURANT_EMPLOYEE_MESSAGE = "No perteneces a este restaurante";
     private static final String PIN = "0427";
+    private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
 
     // Date returned by the mocked DateUtil: predictable in every run
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 13, 0, 15);
@@ -429,6 +431,104 @@ class OrderUseCaseTest {
         verify(orderPersistence, never()).saveOrder(any());
     }
 
+    // ---------- Mark as delivered ----------
+
+    @Test
+    void markOrderAsDeliveredShouldSaveTheOrderAsDeliveredKeepingThePin() {
+        OrderModel order = givenOrderWithPin(OrderStatus.READY, PIN);
+        givenEmployeeOfRestaurant(true);
+
+        orderUseCase.markOrderAsDelivered(ORDER_ID, PIN);
+
+        ArgumentCaptor<OrderModel> captor = ArgumentCaptor.forClass(OrderModel.class);
+        verify(orderPersistence).saveOrder(captor.capture());
+        OrderModel saved = captor.getValue();
+        assertSame(order, saved);
+        assertEquals(OrderStatus.DELIVERED, saved.getStatus());
+        assertEquals(PIN, saved.getPin());
+        // only the status changes
+        assertThat(saved).usingRecursiveComparison()
+                .isEqualTo(OrderModelTestBuilder.anOrder()
+                        .withId(ORDER_ID)
+                        .withRestaurantId(RESTAURANT_ID)
+                        .withStatus(OrderStatus.DELIVERED)
+                        .withPin(PIN)
+                        .build());
+    }
+
+    @Test
+    void markOrderAsDeliveredShouldValidateEverythingBeforeSaving() {
+        OrderModel order = givenOrderWithPin(OrderStatus.READY, PIN);
+        givenEmployeeOfRestaurant(true);
+
+        orderUseCase.markOrderAsDelivered(ORDER_ID, PIN);
+
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService);
+        inOrder.verify(authenticatedUser).getAuthenticatedUserId();
+        inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
+        inOrder.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
+        inOrder.verify(orderPersistence).saveOrder(order);
+        // delivering an order never sends a notification
+        verifyNoInteractions(notificationGenerator);
+    }
+
+    @Test
+    void markOrderAsDeliveredShouldThrowInvalidPinExceptionWhenPinDoesNotMatch() {
+        String typedPin = "9999";
+        OrderModel order = givenOrderWithPin(OrderStatus.READY, PIN);
+        givenEmployeeOfRestaurant(true);
+
+        InvalidPinException exception = assertThrows(InvalidPinException.class,
+                () -> orderUseCase.markOrderAsDelivered(ORDER_ID, typedPin));
+
+        assertEquals(INVALID_PIN_MESSAGE, exception.getMessage());
+        // the order stays ready, so the employee can try again
+        assertEquals(OrderStatus.READY, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void markOrderAsDeliveredShouldPropagateExceptionWhenOrderDoesNotExist() {
+        RuntimeException notFound = new RuntimeException("order not found");
+        when(authenticatedUser.getAuthenticatedUserId()).thenReturn(EMPLOYEE_ID);
+        when(orderPersistence.getOrderById(ORDER_ID)).thenThrow(notFound);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> orderUseCase.markOrderAsDelivered(ORDER_ID, PIN));
+
+        assertSame(notFound, thrown);
+        verifyNoInteractions(restaurantService);
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @Test
+    void markOrderAsDeliveredShouldThrowNoRestaurantEmployeeExceptionWhenEmployeeWorksElsewhere() {
+        givenOrderWithPin(OrderStatus.READY, PIN);
+        givenEmployeeOfRestaurant(false);
+
+        NoRestaurantEmployeeException exception = assertThrows(NoRestaurantEmployeeException.class,
+                () -> orderUseCase.markOrderAsDelivered(ORDER_ID, PIN));
+
+        assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsDeliveredShouldThrowInvalidTransitionWhenOrderIsNotReady(OrderStatus status) {
+        // the order has no PIN: if the PIN were checked first, this would fail with InvalidPinException
+        OrderModel order = givenOrderWithPin(status, null);
+        givenEmployeeOfRestaurant(true);
+
+        InvalidOrderStatusTransitionException exception = assertThrows(InvalidOrderStatusTransitionException.class,
+                () -> orderUseCase.markOrderAsDelivered(ORDER_ID, PIN));
+
+        assertEquals(INVALID_STATUS_TRANSITION_MESSAGE.formatted(status.getKey(), OrderStatus.DELIVERED.getKey()),
+                exception.getMessage());
+        assertEquals(status, order.getStatus());
+        verify(orderPersistence, never()).saveOrder(any());
+    }
+
     // ---------- Helpers ----------
 
     private void givenRestaurantExists() {
@@ -458,6 +558,17 @@ class OrderUseCaseTest {
                 .withId(ORDER_ID)
                 .withRestaurantId(RESTAURANT_ID)
                 .withStatus(status)
+                .build();
+        when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
+        return order;
+    }
+
+    private OrderModel givenOrderWithPin(OrderStatus status, String pin) {
+        OrderModel order = OrderModelTestBuilder.anOrder()
+                .withId(ORDER_ID)
+                .withRestaurantId(RESTAURANT_ID)
+                .withStatus(status)
+                .withPin(pin)
                 .build();
         when(orderPersistence.getOrderById(ORDER_ID)).thenReturn(order);
         return order;

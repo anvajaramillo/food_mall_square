@@ -1,7 +1,9 @@
 package com.food.mall.square.infrastructure.input.rest;
 
+import com.food.mall.square.application.dto.builder.request.OrderDeliveryRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.request.OrderRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.response.OrderResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.request.OrderDeliveryRequestDto;
 import com.food.mall.square.application.dto.request.OrderDishRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
@@ -9,6 +11,7 @@ import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.IOrderHandler;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
+import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.InvalidUserException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
@@ -24,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -41,10 +45,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -76,6 +82,16 @@ class OrderRestControllerTest {
             .formatted(OrderStatus.DELIVERED.getKey(), OrderStatus.IN_PREPARATION.getKey());
     private static final String RESTAURANT_ORDERS_URL = ORDERS_URL + "/restaurants/{restaurantId}";
     private static final String READY_URL = ORDERS_URL + "/{orderId}/ready";
+    private static final String DELIVERED_URL = ORDERS_URL + "/{orderId}/delivered";
+    private static final String PIN = OrderDeliveryRequestDtoTestBuilder.PIN;
+    private static final String VALID_DELIVERY_JSON = OrderDeliveryRequestDtoTestBuilder.aDeliveryRequest().toJson();
+    private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
+    private static final String PIN_REQUIRED_MESSAGE = "El PIN es obligatorio";
+    private static final String PIN_FORMAT_MESSAGE = "El PIN debe tener 4 dígitos";
+    // with @PathVariable @Min the body is validated by method validation, so the error key is the parameter name
+    private static final String DELIVERY_PARAM = "delivery";
+    private static final String DELIVERED_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s"
+            .formatted(OrderStatus.IN_PREPARATION.getKey(), OrderStatus.DELIVERED.getKey());
     private static final String READY_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s"
             .formatted(OrderStatus.PENDING.getKey(), OrderStatus.READY.getKey());
     private static final String CLIENT_NOT_FOUND_MESSAGE = "El cliente del pedido no existe";
@@ -817,6 +833,152 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
     }
 
+    // ========== Mark as delivered ==========
+
+    @Test
+    @WithAnonymousUser
+    void markOrderAsDeliveredShouldReturnUnauthorizedWithoutToken() throws Exception {
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(UNAUTHORIZED_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = EMPLOYEE, mode = EnumSource.Mode.EXCLUDE)
+    void markOrderAsDeliveredShouldReturnForbiddenWhenUserIsNotEmployee(Role role) throws Exception {
+        mockMvc.perform(deliveredRequest(ORDER_ID, VALID_DELIVERY_JSON).with(user(TEST_USER).roles(role.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(FORBIDDEN_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnNoContentAndSendThePinToTheHandler() throws Exception {
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        // @WebMvcTest does not run MockitoExtension, so the captor is created here instead of with @Captor
+        ArgumentCaptor<OrderDeliveryRequestDto> deliveryCaptor = ArgumentCaptor.forClass(OrderDeliveryRequestDto.class);
+        verify(orderHandler).markOrderAsDelivered(eq(ORDER_ID), deliveryCaptor.capture());
+        assertEquals(PIN, deliveryCaptor.getValue().pin());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenPinDoesNotMatch() throws Exception {
+        doThrow(new InvalidPinException(INVALID_PIN_MESSAGE)).when(orderHandler).markOrderAsDelivered(eq(ORDER_ID), any());
+
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value(INVALID_PIN_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnNotFoundWhenOrderDoesNotExist() throws Exception {
+        doThrow(new OrderNotFoundException(ORDER_NOT_FOUND_MESSAGE)).when(orderHandler).markOrderAsDelivered(eq(ORDER_ID), any());
+
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(ORDER_NOT_FOUND_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnForbiddenWhenEmployeeDoesNotWorkInTheRestaurant() throws Exception {
+        doThrow(new NoRestaurantEmployeeException(NO_RESTAURANT_EMPLOYEE_MESSAGE))
+                .when(orderHandler).markOrderAsDelivered(eq(ORDER_ID), any());
+
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(NO_RESTAURANT_EMPLOYEE_MESSAGE));
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnConflictWhenOrderIsNotReady() throws Exception {
+        doThrow(new InvalidOrderStatusTransitionException(DELIVERED_TRANSITION_MESSAGE))
+                .when(orderHandler).markOrderAsDelivered(eq(ORDER_ID), any());
+
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(DELIVERED_TRANSITION_MESSAGE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"123", "12345", "abcd", "12a4", " 0427"})
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenPinIsNotFourDigits(String pin) throws Exception {
+        performMarkOrderAsDelivered(ORDER_ID, OrderDeliveryRequestDtoTestBuilder.aDeliveryRequest().withPin(pin).toJson())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors." + DELIVERY_PARAM).value(PIN_FORMAT_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenPinIsMissing() throws Exception {
+        performMarkOrderAsDelivered(ORDER_ID, OrderDeliveryRequestDtoTestBuilder.aDeliveryRequest().withPin(null).toJson())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(VALIDATION_ERROR_MESSAGE))
+                .andExpect(jsonPath("$.errors." + DELIVERY_PARAM).value(PIN_REQUIRED_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenBodyIsMissing() throws Exception {
+        mockMvc.perform(patch(DELIVERED_URL, ORDER_ID).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MALFORMED_REQUEST_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenOrderIdIsNotPositive(long orderId) throws Exception {
+        performMarkOrderAsDelivered(orderId, VALID_DELIVERY_JSON)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.orderId").value(ORDER_ID_POSITIVE_MESSAGE));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnBadRequestWhenOrderIdIsNotNumeric() throws Exception {
+        mockMvc.perform(patch(DELIVERED_URL, "abc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_DELIVERY_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(INVALID_PARAMETER_FORMAT_MESSAGE.formatted(ORDER_ID_PARAM)));
+
+        verify(orderHandler, never()).markOrderAsDelivered(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = EMPLOYEE)
+    void markOrderAsDeliveredShouldReturnInternalServerErrorOnUnexpectedException() throws Exception {
+        doThrow(new IllegalStateException("unexpected")).when(orderHandler).markOrderAsDelivered(eq(ORDER_ID), any());
+
+        performMarkOrderAsDelivered(ORDER_ID, VALID_DELIVERY_JSON)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(INTERNAL_ERROR_MESSAGE));
+    }
+
     // ---------- Helpers ----------
 
     private ResultActions performCreateOrder(String body) throws Exception {
@@ -846,5 +1008,15 @@ class OrderRestControllerTest {
 
     private ResultActions performMarkOrderAsReady(Long orderId) throws Exception {
         return mockMvc.perform(patch(READY_URL, orderId));
+    }
+
+    private ResultActions performMarkOrderAsDelivered(Long orderId, String body) throws Exception {
+        return mockMvc.perform(deliveredRequest(orderId, body));
+    }
+
+    private static MockHttpServletRequestBuilder deliveredRequest(Long orderId, String body) {
+        return patch(DELIVERED_URL, orderId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
     }
 }

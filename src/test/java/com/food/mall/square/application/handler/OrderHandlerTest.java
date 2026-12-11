@@ -1,13 +1,16 @@
 package com.food.mall.square.application.handler;
 
+import com.food.mall.square.application.dto.builder.request.OrderDeliveryRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.request.OrderRequestDtoTestBuilder;
 import com.food.mall.square.application.dto.builder.response.OrderResponseDtoTestBuilder;
+import com.food.mall.square.application.dto.request.OrderDeliveryRequestDto;
 import com.food.mall.square.application.dto.request.OrderRequestDto;
 import com.food.mall.square.application.dto.response.OrderResponseDto;
 import com.food.mall.square.application.dto.response.PageResponseDto;
 import com.food.mall.square.application.handler.impl.OrderHandler;
 import com.food.mall.square.application.mapper.IOrderDtoMapper;
 import com.food.mall.square.domain.api.IOrderServicePort;
+import com.food.mall.square.domain.exception.InvalidPinException;
 import com.food.mall.square.domain.exception.NoRestaurantEmployeeException;
 import com.food.mall.square.domain.exception.OrderInProgressException;
 import com.food.mall.square.domain.model.OrderModel;
@@ -58,6 +61,8 @@ class OrderHandlerTest {
 
     private static final Long RESTAURANT_ID = 15L;
     private static final Long ORDER_ID = 1L;
+    private static final OrderDeliveryRequestDto delivery = OrderDeliveryRequestDtoTestBuilder.aDeliveryRequest().build();
+    private static final String PIN = OrderDeliveryRequestDtoTestBuilder.PIN;
     private static final int PAGE = 1;
     private static final int SIZE = 10;
     private static final String UNKNOWN_STATUS = "FOO";
@@ -202,6 +207,29 @@ class OrderHandlerTest {
                 () -> orderHandler.markOrderAsReady(ORDER_ID));
 
         assertSame(notFound, thrown);
+        verifyNoInteractions(orderDtoMapper);
+    }
+
+    // ---------- Mark as delivered ----------
+
+    @Test
+    void markOrderAsDeliveredShouldSendThePinOfTheRequestToTheService() {
+        orderHandler.markOrderAsDelivered(ORDER_ID, delivery);
+
+        verify(orderService).markOrderAsDelivered(ORDER_ID, PIN);
+        // the endpoint answers 204, so there is no response to map
+        verifyNoInteractions(orderDtoMapper);
+    }
+
+    @Test
+    void markOrderAsDeliveredShouldPropagateExceptionFromTheService() {
+        InvalidPinException invalidPin = new InvalidPinException("El PIN ingresado no es válido");
+        doThrow(invalidPin).when(orderService).markOrderAsDelivered(ORDER_ID, PIN);
+
+        InvalidPinException thrown = assertThrows(InvalidPinException.class,
+                () -> orderHandler.markOrderAsDelivered(ORDER_ID, delivery));
+
+        assertSame(invalidPin, thrown);
         verifyNoInteractions(orderDtoMapper);
     }
 }
