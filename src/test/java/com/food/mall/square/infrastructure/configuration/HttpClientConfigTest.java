@@ -1,7 +1,9 @@
 package com.food.mall.square.infrastructure.configuration;
 
 import com.food.mall.square.infrastructure.out.webclient.dto.request.NotificationClientRequestDto;
+import com.food.mall.square.infrastructure.out.webclient.dto.request.TraceClientRequestDto;
 import com.food.mall.square.infrastructure.out.webclient.http.INotificationHttpClient;
+import com.food.mall.square.infrastructure.out.webclient.http.ITraceHttpClient;
 import com.food.mall.square.infrastructure.out.webclient.http.IUserHttpClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -16,18 +18,35 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.util.context.Context;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.time.Duration;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpClientConfigTest {
 
     private static final String USERS_BASE_URL = "http://localhost:8081";
     private static final String MESSAGES_BASE_URL = "http://localhost:8083";
+    private static final String TRACEABILITY_BASE_URL = "http://localhost:8084";
+    private static final String TRACES_URL = TRACEABILITY_BASE_URL + "/api/v1/traces";
+    private static final TraceClientRequestDto TRACE = new TraceClientRequestDto(1L, 1L, 3L, 2L, null, "PENDING",
+            "2026-12-09T13:00:15.000000000-05:00[America/Bogota]", null);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+    // short timeout so the timeout test finishes fast
+    private static final Duration SHORT_READ_TIMEOUT = Duration.ofMillis(300);
+    private static final long MAX_WAIT_MILLIS = 3_000;
+    private static final String LOCALHOST_URL = "http://localhost:";
     private static final Long USER_ID = 7L;
     private static final String USER_URL = USERS_BASE_URL + "/api/v1/users/" + USER_ID;
     private static final String NOTIFICATIONS_URL = MESSAGES_BASE_URL + "/api/v1/notifications";
@@ -41,7 +60,7 @@ class HttpClientConfigTest {
     // key where Spring Security copies the current authentication for WebClient filters
     private static final String SECURITY_CONTEXT_ATTRIBUTES = "org.springframework.security.SECURITY_CONTEXT_ATTRIBUTES";
 
-    private final HttpClientConfig httpClientConfig = new HttpClientConfig();
+    private final HttpClientConfig httpClientConfig = new HttpClientConfig(CONNECT_TIMEOUT, READ_TIMEOUT);
     private final AtomicReference<ClientRequest> sentRequest = new AtomicReference<>();
 
     // ---------- Users client ----------
@@ -90,6 +109,47 @@ class HttpClientConfigTest {
         notificationClient.sendNotification(NOTIFICATION);
 
         assertFalse(sentRequest.get().headers().containsHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    // ---------- Trace client ----------
+
+    @Test
+    void traceClientShouldPostToTheTraceabilityServiceForwardingTheBearerToken() {
+        ITraceHttpClient traceClient = httpClientConfig.traceClient(
+                fakeServer(authenticatedContext(), noContentResponse()), TRACEABILITY_BASE_URL);
+
+        traceClient.sendTrace(TRACE);
+
+        assertEquals(HttpMethod.POST, sentRequest.get().method());
+        assertEquals(TRACES_URL, sentRequest.get().url().toString());
+        assertEquals(BEARER_PREFIX + TOKEN_VALUE, sentRequest.get().headers().getFirst(HttpHeaders.AUTHORIZATION));
+    }
+
+    @Test
+    void traceClientShouldNotAddAuthorizationHeaderWithoutAuthentication() {
+        ITraceHttpClient traceClient = httpClientConfig.traceClient(
+                fakeServer(Context.empty(), noContentResponse()), TRACEABILITY_BASE_URL);
+
+        traceClient.sendTrace(TRACE);
+
+        assertFalse(sentRequest.get().headers().containsHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    // ---------- Timeouts ----------
+
+    // real network: a server that accepts the connection but never answers
+    @Test
+    void clientsShouldFailWhenTheServiceDoesNotAnswerWithinTheReadTimeout() throws IOException {
+        HttpClientConfig shortTimeoutConfig = new HttpClientConfig(CONNECT_TIMEOUT, SHORT_READ_TIMEOUT);
+        try (ServerSocket silentServer = new ServerSocket(0)) {
+            ITraceHttpClient traceClient = shortTimeoutConfig.traceClient(
+                    WebClient.builder(), LOCALHOST_URL + silentServer.getLocalPort());
+            long start = System.currentTimeMillis();
+
+            assertThrows(WebClientRequestException.class, () -> traceClient.sendTrace(TRACE));
+
+            assertTrue(System.currentTimeMillis() - start < MAX_WAIT_MILLIS);
+        }
     }
 
     // ---------- Helpers ----------

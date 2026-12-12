@@ -4,6 +4,7 @@ import com.food.mall.square.domain.api.IDishServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.commonutil.NotificationGenerator;
+import com.food.mall.square.domain.commonutil.TraceGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidPinException;
@@ -92,6 +93,8 @@ class OrderUseCaseTest {
     @Mock
     private NotificationGenerator notificationGenerator;
     @Mock
+    private TraceGenerator traceGenerator;
+    @Mock
     private DateUtil dateUtil;
     @InjectMocks
     private OrderUseCase orderUseCase;
@@ -140,13 +143,15 @@ class OrderUseCaseTest {
 
         orderUseCase.createOrder(requestedOrder);
 
-        // restaurant, then dishes, then the client's order in progress, and only then persist
-        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService, dishService);
+        // restaurant, then dishes, then the client's order in progress, then persist and finally trace
+        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService, dishService, traceGenerator);
         order.verify(authenticatedUser).getAuthenticatedUserId();
         order.verify(restaurantService).getRestaurantById(restaurant.getId());
         order.verify(dishService).getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID), restaurant.getId());
         order.verify(orderPersistence).existsOrderInProgressByClientId(CLIENT_ID);
         order.verify(orderPersistence).saveOrder(any(OrderModel.class));
+        // the trace receives the order returned by persistence, not the requested one
+        order.verify(traceGenerator).sendTrace(savedOrder);
     }
 
     // ---------- Order in progress ----------
@@ -161,6 +166,8 @@ class OrderUseCaseTest {
 
         assertEquals(ORDER_IN_PROGRESS_MESSAGE, exception.getMessage());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     // ---------- Restaurant ----------
@@ -175,7 +182,7 @@ class OrderUseCaseTest {
                 () -> orderUseCase.createOrder(requestedOrder));
 
         assertSame(notFound, thrown);
-        verifyNoInteractions(dishService, orderPersistence);
+        verifyNoInteractions(dishService, orderPersistence, traceGenerator);
     }
 
     // ---------- Dishes ----------
@@ -191,7 +198,7 @@ class OrderUseCaseTest {
                 () -> orderUseCase.createOrder(twoDishesOrder));
 
         assertEquals(DISH_NOT_FOUND_IN_RESTAURANT_MESSAGE, exception.getMessage());
-        verifyNoInteractions(orderPersistence);
+        verifyNoInteractions(orderPersistence, traceGenerator);
     }
 
     // ---------- Orders by restaurant and status ----------
@@ -271,16 +278,18 @@ class OrderUseCaseTest {
         givenOrderOfRestaurant(OrderStatus.PENDING);
         givenEmployeeOfRestaurant(true);
         givenOrdersInPreparationPage();
+        when(orderPersistence.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
 
         orderUseCase.markOrderAsInPreparation(ORDER_ID);
 
-        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService);
+        InOrder order = inOrder(authenticatedUser, orderPersistence, restaurantService, traceGenerator);
         order.verify(authenticatedUser).getAuthenticatedUserId();
         order.verify(orderPersistence).getOrderById(ORDER_ID);
         order.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
         order.verify(orderPersistence).saveOrder(any(OrderModel.class));
         order.verify(orderPersistence).getOrdersByRestaurantAndStatus(
                 RESTAURANT_ID, OrderStatus.IN_PREPARATION, ASSIGNED_PAGE, ASSIGNED_SIZE);
+        order.verify(traceGenerator).sendTrace(savedOrder);
     }
 
     @Test
@@ -294,6 +303,8 @@ class OrderUseCaseTest {
         assertSame(notFound, thrown);
         verifyNoInteractions(restaurantService);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -306,6 +317,8 @@ class OrderUseCaseTest {
 
         assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
         verify(orderPersistence, never()).getOrdersByRestaurantAndStatus(anyLong(), any(), anyInt(), anyInt());
     }
 
@@ -323,6 +336,8 @@ class OrderUseCaseTest {
         // the order is left untouched
         assertEquals(status, order.getStatus());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     // ---------- Mark as ready ----------
@@ -358,16 +373,19 @@ class OrderUseCaseTest {
         OrderModel order = givenOrderOfRestaurant(OrderStatus.IN_PREPARATION);
         givenEmployeeOfRestaurant(true);
         when(notificationGenerator.generatePin()).thenReturn(PIN);
+        when(orderPersistence.saveOrder(order)).thenReturn(savedOrder);
 
         orderUseCase.markOrderAsReady(ORDER_ID);
 
-        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService, notificationGenerator);
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService, notificationGenerator,
+                traceGenerator);
         inOrder.verify(authenticatedUser).getAuthenticatedUserId();
         inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
         inOrder.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
         inOrder.verify(notificationGenerator).generatePin();
         inOrder.verify(notificationGenerator).sendNotification(order.getClientId(), PIN);
         inOrder.verify(orderPersistence).saveOrder(order);
+        inOrder.verify(traceGenerator).sendTrace(savedOrder);
     }
 
     @Test
@@ -391,6 +409,8 @@ class OrderUseCaseTest {
         assertEquals(OrderStatus.IN_PREPARATION, order.getStatus());
         assertNull(order.getPin());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -404,6 +424,8 @@ class OrderUseCaseTest {
         assertSame(notFound, thrown);
         verifyNoInteractions(restaurantService, notificationGenerator);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -417,6 +439,8 @@ class OrderUseCaseTest {
         assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
         verifyNoInteractions(notificationGenerator);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @ParameterizedTest
@@ -434,6 +458,8 @@ class OrderUseCaseTest {
         assertEquals(status, order.getStatus());
         verifyNoInteractions(notificationGenerator);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     // ---------- Mark as delivered ----------
@@ -465,14 +491,16 @@ class OrderUseCaseTest {
     void markOrderAsDeliveredShouldValidateEverythingBeforeSaving() {
         OrderModel order = givenOrderWithPin(OrderStatus.READY, PIN);
         givenEmployeeOfRestaurant(true);
+        when(orderPersistence.saveOrder(order)).thenReturn(savedOrder);
 
         orderUseCase.markOrderAsDelivered(ORDER_ID, PIN);
 
-        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService);
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, restaurantService, traceGenerator);
         inOrder.verify(authenticatedUser).getAuthenticatedUserId();
         inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
         inOrder.verify(restaurantService).isEmployeeOfRestaurant(EMPLOYEE_ID, RESTAURANT_ID);
         inOrder.verify(orderPersistence).saveOrder(order);
+        inOrder.verify(traceGenerator).sendTrace(savedOrder);
         // delivering an order never sends a notification
         verifyNoInteractions(notificationGenerator);
     }
@@ -490,6 +518,8 @@ class OrderUseCaseTest {
         // the order stays ready, so the employee can try again
         assertEquals(OrderStatus.READY, order.getStatus());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -504,6 +534,8 @@ class OrderUseCaseTest {
         assertSame(notFound, thrown);
         verifyNoInteractions(restaurantService);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -516,6 +548,8 @@ class OrderUseCaseTest {
 
         assertEquals(NO_RESTAURANT_EMPLOYEE_MESSAGE, exception.getMessage());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @ParameterizedTest
@@ -532,6 +566,8 @@ class OrderUseCaseTest {
                 exception.getMessage());
         assertEquals(status, order.getStatus());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     // ---------- Cancel order ----------
@@ -561,13 +597,15 @@ class OrderUseCaseTest {
     void markOrderAsCancelledShouldValidateEverythingBeforeSaving() {
         OrderModel order = givenOrderOfClient(OrderStatus.PENDING);
         when(authenticatedUser.getAuthenticatedUserId()).thenReturn(CLIENT_ID);
+        when(orderPersistence.saveOrder(order)).thenReturn(savedOrder);
 
         orderUseCase.markOrderAsCancelled(ORDER_ID);
 
-        InOrder inOrder = inOrder(authenticatedUser, orderPersistence);
+        InOrder inOrder = inOrder(authenticatedUser, orderPersistence, traceGenerator);
         inOrder.verify(authenticatedUser).getAuthenticatedUserId();
         inOrder.verify(orderPersistence).getOrderById(ORDER_ID);
         inOrder.verify(orderPersistence).saveOrder(order);
+        inOrder.verify(traceGenerator).sendTrace(savedOrder);
         // the client cancels their own order: no restaurant check and no notification
         verifyNoInteractions(restaurantService, notificationGenerator);
     }
@@ -583,6 +621,8 @@ class OrderUseCaseTest {
 
         assertSame(notFound, thrown);
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @Test
@@ -596,6 +636,8 @@ class OrderUseCaseTest {
         assertEquals(NOT_ORDER_OWNER_MESSAGE, exception.getMessage());
         assertEquals(OrderStatus.PENDING, order.getStatus());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     @ParameterizedTest
@@ -611,6 +653,8 @@ class OrderUseCaseTest {
         assertEquals(ORDER_NOT_CANCELLABLE_MESSAGE, exception.getMessage());
         assertEquals(status, order.getStatus());
         verify(orderPersistence, never()).saveOrder(any());
+        // nothing was saved, so there is nothing to trace
+        verifyNoInteractions(traceGenerator);
     }
 
     // ---------- Helpers ----------

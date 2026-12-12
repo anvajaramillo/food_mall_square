@@ -1,4 +1,4 @@
-package com.food.mall.square.infrastructure.configuration;
+package com.food.mall.square.infrastructure.configuration.async;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

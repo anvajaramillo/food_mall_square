@@ -2,7 +2,7 @@ package com.food.mall.square.infrastructure.out.webclient.adapter;
 
 import com.food.mall.square.domain.model.TraceModel;
 import com.food.mall.square.domain.spi.webclient.ITraceWebClientPort;
-import com.food.mall.square.infrastructure.configuration.AsyncConfig;
+import com.food.mall.square.infrastructure.configuration.async.AsyncConfig;
 import com.food.mall.square.infrastructure.out.webclient.http.ITraceHttpClient;
 import com.food.mall.square.infrastructure.out.webclient.mapper.ITraceClientMapper;
 import lombok.AllArgsConstructor;
