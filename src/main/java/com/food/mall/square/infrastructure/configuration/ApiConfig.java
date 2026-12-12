@@ -6,6 +6,7 @@ import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.commonutil.NotificationGenerator;
+import com.food.mall.square.domain.commonutil.TraceGenerator;
 import com.food.mall.square.domain.security.SecurityRoleService;
 import com.food.mall.square.domain.spi.persistence.ICategoryPersistencePort;
 import com.food.mall.square.domain.spi.persistence.IDishPersistencePort;
@@ -14,6 +15,7 @@ import com.food.mall.square.domain.spi.persistence.IRestaurantEmployeePersistenc
 import com.food.mall.square.domain.spi.persistence.IRestaurantPersistencePort;
 import com.food.mall.square.domain.spi.security.IAuthenticatedUserPort;
 import com.food.mall.square.domain.spi.webclient.INotificationWebClientPort;
+import com.food.mall.square.domain.spi.webclient.ITraceWebClientPort;
 import com.food.mall.square.domain.spi.webclient.IUserWebClientPort;
 import com.food.mall.square.domain.usecase.CategoryUseCase;
 import com.food.mall.square.domain.usecase.DishUseCase;
@@ -64,8 +66,17 @@ public class ApiConfig {
                                           IRestaurantServicePort restaurantService,
                                           IAuthenticatedUserPort authenticatedUser,
                                           NotificationGenerator notificationGenerator,
+                                          TraceGenerator traceGenerator,
                                           DateUtil dateUtil) {
-        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser, notificationGenerator, dateUtil);
+        return new OrderUseCase(orderPersistence, dishService, restaurantService, authenticatedUser,
+                notificationGenerator, traceGenerator, dateUtil);
+    }
+
+    @Bean
+    public TraceGenerator traceGenerator(IRestaurantServicePort restaurantService,
+                                         ITraceWebClientPort traceClient,
+                                         DateUtil dateUtil) {
+        return new TraceGenerator(restaurantService, traceClient, dateUtil);
     }
 
     @Bean

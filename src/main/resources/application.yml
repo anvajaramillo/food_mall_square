@@ -37,10 +37,14 @@ logging:
     org.hibernate.orm.jdbc.bind: trace
 
 clients:
+  connect-timeout: ${HTTP_CLIENTS_CONNECT_TIMEOUT:1s}
+  read-timeout: ${HTTP_CLIENTS_READ_TIMEOUT:5s}
   users:
     base-url: ${USERS_SERVICE_URL:http://localhost:8081}
   messages:
     base-url: ${MESSAGES_SERVICE_URL:http://localhost:8083}
+  traceability:
+    base-url: ${MESSAGES_TRACEBILITY_URL:http://localhost:8084}
 
 security:
   jwt:

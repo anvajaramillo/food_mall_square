@@ -5,6 +5,7 @@ import com.food.mall.square.domain.api.IOrderServicePort;
 import com.food.mall.square.domain.api.IRestaurantServicePort;
 import com.food.mall.square.domain.commonutil.DateUtil;
 import com.food.mall.square.domain.commonutil.NotificationGenerator;
+import com.food.mall.square.domain.commonutil.TraceGenerator;
 import com.food.mall.square.domain.exception.DishNotFoundInRestaurantException;
 import com.food.mall.square.domain.exception.InvalidOrderStatusTransitionException;
 import com.food.mall.square.domain.exception.InvalidPinException;
@@ -39,6 +40,7 @@ public class OrderUseCase implements IOrderServicePort {
     private final IRestaurantServicePort restaurantService;
     private final IAuthenticatedUserPort authenticatedUser;
     private final NotificationGenerator notificationGenerator;
+    private final TraceGenerator traceGenerator;
     private final DateUtil dateUtil;
 
     public OrderUseCase(IOrderPersistencePort orderPersistence,
@@ -46,12 +48,14 @@ public class OrderUseCase implements IOrderServicePort {
                         IRestaurantServicePort restaurantService,
                         IAuthenticatedUserPort authenticatedUser,
                         NotificationGenerator notificationGenerator,
+                        TraceGenerator traceGenerator,
                         DateUtil dateUtil) {
         this.orderPersistence = orderPersistence;
         this.dishService = dishService;
         this.restaurantService = restaurantService;
         this.authenticatedUser = authenticatedUser;
         this.notificationGenerator = notificationGenerator;
+        this.traceGenerator = traceGenerator;
         this.dateUtil = dateUtil;
     }
 
@@ -69,7 +73,9 @@ public class OrderUseCase implements IOrderServicePort {
         order.setDateTime(dateUtil.now());
         // the chef is assigned later, when an employee takes the order
         order.setChefId(null);
-        return orderPersistence.saveOrder(order);
+        OrderModel savedOrder = orderPersistence.saveOrder(order);
+        traceGenerator.sendTrace(savedOrder);
+        return savedOrder;
     }
 
     // A client can only have one order that is not in a final status
@@ -117,9 +123,11 @@ public class OrderUseCase implements IOrderServicePort {
 
         order.setChefId(employeeId);
         order.setStatus(OrderStatus.IN_PREPARATION);
-        orderPersistence.saveOrder(order);
-        return orderPersistence.getOrdersByRestaurantAndStatus(order.getRestaurantId(),
+        OrderModel savedOrder = orderPersistence.saveOrder(order);
+        PageModel<OrderModel> pageOrderModel = orderPersistence.getOrdersByRestaurantAndStatus(order.getRestaurantId(),
                 OrderStatus.IN_PREPARATION, DEFAULT_ORDERS_PAGE, DEFAULT_ORDERS_SIZE);
+        traceGenerator.sendTrace(savedOrder);
+        return pageOrderModel;
     }
 
     @Override
@@ -135,7 +143,8 @@ public class OrderUseCase implements IOrderServicePort {
         // if the SMS fails the exception stops the flow and the order is not marked as ready
         order.setPin(pin);
         order.setStatus(OrderStatus.READY);
-        orderPersistence.saveOrder(order);
+        OrderModel savedOrder = orderPersistence.saveOrder(order);
+        traceGenerator.sendTrace(savedOrder);
     }
 
     @Override
@@ -148,7 +157,8 @@ public class OrderUseCase implements IOrderServicePort {
         validateTransition(order.getStatus(), OrderStatus.DELIVERED);
         validatePin(pin, order.getPin());
         order.setStatus(OrderStatus.DELIVERED);
-        orderPersistence.saveOrder(order);
+        OrderModel savedOrder = orderPersistence.saveOrder(order);
+        traceGenerator.sendTrace(savedOrder);
     }
 
     // The employee types the PIN the client received by SMS; attempts are unlimited
@@ -168,7 +178,8 @@ public class OrderUseCase implements IOrderServicePort {
         validateCancellable(order.getStatus());
 
         order.setStatus(OrderStatus.CANCELLED);
-        orderPersistence.saveOrder(order);
+        OrderModel savedOrder = orderPersistence.saveOrder(order);
+        traceGenerator.sendTrace(savedOrder);
     }
 
     // A client can only cancel their own orders

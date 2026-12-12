@@ -14,10 +14,14 @@ spring:
       accept-float-as-int: false
 
 clients:
+  connect-timeout: 3s
+  read-timeout: 5s
   users:
     base-url: http://localhost:8081
   messages:
     base-url: http://localhost:8083
+  traceability:
+    base-url: http://localhost:8084
 
 security:
   jwt:
