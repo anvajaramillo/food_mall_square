@@ -15,7 +15,7 @@ public class TraceModelTestBuilder {
     private Long clientId = 3L;
     private Long ownerId = 2L;
     private Long employeeId = null;
-    private OrderStatus status = OrderStatus.PENDING;
+    private String status = OrderStatus.PENDING.getKey();
     private LocalDateTime initAt = INIT_AT;
     private LocalDateTime endAt = null;
 
@@ -31,7 +31,7 @@ public class TraceModelTestBuilder {
     public static TraceModelTestBuilder aDeliveredTrace() {
         return aTrace()
                 .withEmployeeId(4L)
-                .withStatus(OrderStatus.DELIVERED)
+                .withStatus(OrderStatus.DELIVERED.getKey())
                 .withEndAt(END_AT);
     }
 
@@ -60,7 +60,7 @@ public class TraceModelTestBuilder {
         return this;
     }
 
-    public TraceModelTestBuilder withStatus(OrderStatus status) {
+    public TraceModelTestBuilder withStatus(String status) {
         this.status = status;
         return this;
     }

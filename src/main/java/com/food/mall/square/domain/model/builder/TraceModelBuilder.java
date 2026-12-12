@@ -13,7 +13,7 @@ public class TraceModelBuilder {
     private Long clientId;
     private Long ownerId;
     private Long employeeId;
-    private OrderStatus status;
+    private String status;
     private LocalDateTime initAt;
     private LocalDateTime endAt;
 
@@ -32,7 +32,7 @@ public class TraceModelBuilder {
         this.restaurantId = order.getRestaurantId();
         this.clientId = order.getClientId();
         this.employeeId = order.getChefId();
-        this.status = order.getStatus();
+        this.status = order.getStatus().getKey();
         this.initAt = order.getDateTime();
         return this;
     }

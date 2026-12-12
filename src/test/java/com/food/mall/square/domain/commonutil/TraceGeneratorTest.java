@@ -97,7 +97,7 @@ class TraceGeneratorTest {
 
         verify(traceClient).sendTrace(traceCaptor.capture());
         TraceModel trace = traceCaptor.getValue();
-        assertEquals(status, trace.getStatus());
+        assertEquals(status.getKey(), trace.getStatus());
         assertEquals(CHEF_ID, trace.getEmployeeId());
         assertNull(trace.getEndAt());
         verifyNoInteractions(dateUtil);
@@ -114,7 +114,7 @@ class TraceGeneratorTest {
 
         verify(traceClient).sendTrace(traceCaptor.capture());
         TraceModel trace = traceCaptor.getValue();
-        assertEquals(status, trace.getStatus());
+        assertEquals(status.getKey(), trace.getStatus());
         assertEquals(NOW, trace.getEndAt());
         // the creation date of the order is kept as initAt
         assertEquals(order.getDateTime(), trace.getInitAt());

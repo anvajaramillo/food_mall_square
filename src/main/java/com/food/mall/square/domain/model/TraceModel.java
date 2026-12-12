@@ -15,7 +15,7 @@ public class TraceModel {
     private Long ownerId;
     // the chef of the order; null until an employee takes it
     private Long employeeId;
-    private OrderStatus status;
+    private String status;
     // creation date of the order
     private LocalDateTime initAt;
     // only when the order reaches a final status (DELIVERED or CANCELLED)

@@ -38,7 +38,7 @@ class ITraceClientMapperTest {
                         trace.getClientId(),
                         trace.getOwnerId(),
                         trace.getEmployeeId(),
-                        OrderStatus.DELIVERED.name(),
+                        OrderStatus.DELIVERED.getKey(),
                         INIT_AT_TEXT,
                         END_AT_TEXT));
     }
@@ -56,9 +56,9 @@ class ITraceClientMapperTest {
     @ParameterizedTest
     @EnumSource(OrderStatus.class)
     void toRequestShouldSendTheStatusName(OrderStatus status) {
-        TraceClientRequestDto request = traceMapper.toRequest(TraceModelTestBuilder.aTrace().withStatus(status).build());
+        TraceClientRequestDto request = traceMapper.toRequest(TraceModelTestBuilder.aTrace().withStatus(status.getKey()).build());
 
-        assertEquals(status.name(), request.status());
+        assertEquals(status.getKey(), request.status());
     }
 
     @Test
