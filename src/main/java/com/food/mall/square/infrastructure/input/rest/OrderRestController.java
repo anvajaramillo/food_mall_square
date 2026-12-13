@@ -76,7 +76,7 @@ public class OrderRestController {
     @ApiResponse(responseCode = "404", description = "El pedido no existe")
     @ApiResponse(responseCode = "409", description = "El pedido no está en estado PENDIENTE")
     @PreAuthorize("hasRole('EMPLOYEE')")
-    @PatchMapping("/{orderId}/in-preparation")
+    @PatchMapping("/{orderId}/statuses/in-preparation")
     public ResponseEntity<PageResponseDto<OrderResponseDto>> markOrderAsInPreparation(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
         return ResponseEntity.ok(orderHandler.markOrderAsInPreparation(orderId));
@@ -93,7 +93,7 @@ public class OrderRestController {
     @ApiResponse(responseCode = "409", description = "El pedido no está en estado EN_PREPARACION")
     @ApiResponse(responseCode = "503", description = "No se pudo enviar el SMS al cliente")
     @PreAuthorize("hasRole('EMPLOYEE')")
-    @PatchMapping("/{orderId}/ready")
+    @PatchMapping("/{orderId}/statuses/ready")
     public ResponseEntity<Void> markOrderAsReady(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
         orderHandler.markOrderAsReady(orderId);
@@ -110,7 +110,7 @@ public class OrderRestController {
     @ApiResponse(responseCode = "404", description = "El pedido no existe")
     @ApiResponse(responseCode = "409", description = "El pedido no está en estado LISTO")
     @PreAuthorize("hasRole('EMPLOYEE')")
-    @PatchMapping("/{orderId}/delivered")
+    @PatchMapping("/{orderId}/statuses/delivered")
     public ResponseEntity<Void> markOrderAsDelivered(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId,
             @Valid @RequestBody OrderDeliveryRequestDto delivery) {
@@ -127,7 +127,7 @@ public class OrderRestController {
     @ApiResponse(responseCode = "404", description = "El pedido no existe")
     @ApiResponse(responseCode = "409", description = "El pedido ya no está PENDIENTE y no puede cancelarse")
     @PreAuthorize("hasRole('CLIENT')")
-    @PatchMapping("/{orderId}/cancelled")
+    @PatchMapping("/{orderId}/statuses/cancelled")
     public ResponseEntity<Void> markOrderAsCancelled(
             @PathVariable @Min(value = 1, message = "El id del pedido debe ser mayor a 0") Long orderId) {
         orderHandler.markOrderAsCancelled(orderId);

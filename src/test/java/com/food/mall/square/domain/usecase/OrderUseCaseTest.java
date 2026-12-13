@@ -148,7 +148,7 @@ class OrderUseCaseTest {
         order.verify(authenticatedUser).getAuthenticatedUserId();
         order.verify(restaurantService).getRestaurantById(restaurant.getId());
         order.verify(dishService).getActiveDishIdsByIdsAndRestaurant(List.of(DISH_ID), restaurant.getId());
-        order.verify(orderPersistence).existsOrderInProgressByClientId(CLIENT_ID);
+        order.verify(orderPersistence).existsOrderInProgressByRestaurantIdAndClientId(restaurant.getId(), CLIENT_ID);
         order.verify(orderPersistence).saveOrder(any(OrderModel.class));
         // the trace receives the order returned by persistence, not the requested one
         order.verify(traceGenerator).sendTrace(savedOrder);
@@ -159,7 +159,7 @@ class OrderUseCaseTest {
     @Test
     void createOrderShouldThrowOrderInProgressExceptionWhenClientHasAnOrderInProgress() {
         givenValidDishes();
-        when(orderPersistence.existsOrderInProgressByClientId(CLIENT_ID)).thenReturn(true);
+        when(orderPersistence.existsOrderInProgressByRestaurantIdAndClientId(restaurant.getId(), CLIENT_ID)).thenReturn(true);
 
         OrderInProgressException exception = assertThrows(OrderInProgressException.class,
                 () -> orderUseCase.createOrder(requestedOrder));
@@ -672,7 +672,7 @@ class OrderUseCaseTest {
 
     private void givenValidOrder() {
         givenValidDishes();
-        when(orderPersistence.existsOrderInProgressByClientId(CLIENT_ID)).thenReturn(false);
+        when(orderPersistence.existsOrderInProgressByRestaurantIdAndClientId(restaurant.getId(), CLIENT_ID)).thenReturn(false);
         when(dateUtil.now()).thenReturn(NOW);
     }
 

@@ -49,7 +49,7 @@ class TraceHttpClientAdapterTest {
     @Captor
     private ArgumentCaptor<TraceClientRequestDto> requestCaptor;
 
-    private final TraceModel trace = TraceModelTestBuilder.aDeliveredTrace().build();
+    private final TraceModel trace = TraceModelTestBuilder.aReadyTrace().build();
 
     @Test
     void sendTraceShouldSendTheMappedTraceToTheTraceabilityService() {
@@ -59,7 +59,7 @@ class TraceHttpClientAdapterTest {
         verify(traceClient).sendTrace(requestCaptor.capture());
         assertThat(requestCaptor.getValue()).usingRecursiveComparison()
                 .isEqualTo(Mappers.getMapper(ITraceClientMapper.class).toRequest(
-                        TraceModelTestBuilder.aDeliveredTrace().build()));
+                        TraceModelTestBuilder.aReadyTrace().build()));
     }
 
     // the status change already happened: a failed trace is only logged
@@ -87,3 +87,4 @@ class TraceHttpClientAdapterTest {
                 new HttpHeaders(), new byte[0], StandardCharsets.UTF_8);
     }
 }
+ 

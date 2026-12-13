@@ -8,7 +8,7 @@ public interface IOrderPersistencePort {
 
     OrderModel saveOrder(OrderModel order);
 
-    boolean existsOrderInProgressByClientId(Long clientId);
+    boolean existsOrderInProgressByRestaurantIdAndClientId(Long restaurantId, Long clientId);
 
     PageModel<OrderModel> getOrdersByRestaurantAndStatus(Long restaurantId, OrderStatus status, int page, int size);
 

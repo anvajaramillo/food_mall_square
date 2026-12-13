@@ -129,20 +129,20 @@ class OrderJpaAdapterTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void existsOrderInProgressByClientIdShouldReturnRepositoryResult(boolean exists) {
-        when(orderRepository.existsByClientIdAndStatusIn(eq(CLIENT_ID), anyCollection())).thenReturn(exists);
+    void existsOrderInProgressByRestaurantIdAndClientIdShouldReturnRepositoryResult(boolean exists) {
+        when(orderRepository.existsByRestaurantIdAndClientIdAndStatusIn(eq(RESTAURANT_ID), eq(CLIENT_ID), anyCollection())).thenReturn(exists);
 
-        assertEquals(exists, orderJpaAdapter.existsOrderInProgressByClientId(CLIENT_ID));
+        assertEquals(exists, orderJpaAdapter.existsOrderInProgressByRestaurantIdAndClientId(RESTAURANT_ID, CLIENT_ID));
     }
 
     @Test
-    void existsOrderInProgressByClientIdShouldQueryOnlyNonFinalStatuses() {
-        when(orderRepository.existsByClientIdAndStatusIn(eq(CLIENT_ID), anyCollection())).thenReturn(false);
+    void existsOrderInProgressByRestaurantIdAndClientIdShouldQueryOnlyNonFinalStatuses() {
+        when(orderRepository.existsByRestaurantIdAndClientIdAndStatusIn(eq(RESTAURANT_ID), eq(CLIENT_ID), anyCollection())).thenReturn(false);
 
-        orderJpaAdapter.existsOrderInProgressByClientId(CLIENT_ID);
+        orderJpaAdapter.existsOrderInProgressByRestaurantIdAndClientId(RESTAURANT_ID, CLIENT_ID);
 
         // PENDING must be included: a just-created order already blocks a new one
-        verify(orderRepository).existsByClientIdAndStatusIn(eq(CLIENT_ID), statusesCaptor.capture());
+        verify(orderRepository).existsByRestaurantIdAndClientIdAndStatusIn(eq(RESTAURANT_ID), eq(CLIENT_ID), statusesCaptor.capture());
         assertEquals(EXPECTED_IN_PROGRESS_STATUSES, Set.copyOf(statusesCaptor.getValue()));
     }
 

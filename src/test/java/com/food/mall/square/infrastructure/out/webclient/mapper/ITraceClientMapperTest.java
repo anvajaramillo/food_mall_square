@@ -27,7 +27,7 @@ class ITraceClientMapperTest {
 
     @Test
     void toRequestShouldMapEveryFieldOfTheTrace() {
-        TraceModel trace = TraceModelTestBuilder.aDeliveredTrace().build();
+        TraceModel trace = TraceModelTestBuilder.aReadyTrace().build();
 
         TraceClientRequestDto request = traceMapper.toRequest(trace);
 
@@ -38,7 +38,7 @@ class ITraceClientMapperTest {
                         trace.getClientId(),
                         trace.getOwnerId(),
                         trace.getEmployeeId(),
-                        OrderStatus.DELIVERED.getKey(),
+                        OrderStatus.READY.getKey(),
                         INIT_AT_TEXT,
                         END_AT_TEXT));
     }

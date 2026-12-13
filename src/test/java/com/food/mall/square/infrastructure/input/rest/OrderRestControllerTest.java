@@ -74,7 +74,7 @@ class OrderRestControllerTest {
     static final String EMPLOYEE = "EMPLOYEE";
 
     private static final String ORDERS_URL = "/api/v1/orders";
-    private static final String IN_PREPARATION_URL = ORDERS_URL + "/{orderId}/in-preparation";
+    private static final String IN_PREPARATION_URL = ORDERS_URL + "/{orderId}/statuses/in-preparation";
     private static final Long ORDER_ID = 1L;
     private static final String ORDER_ID_PARAM = "orderId";
     private static final String ORDER_ID_POSITIVE_MESSAGE = "El id del pedido debe ser mayor a 0";
@@ -82,8 +82,8 @@ class OrderRestControllerTest {
     private static final String INVALID_TRANSITION_MESSAGE = "El pedido está en estado %s y no puede pasar a %s"
             .formatted(OrderStatus.DELIVERED.getKey(), OrderStatus.IN_PREPARATION.getKey());
     private static final String RESTAURANT_ORDERS_URL = ORDERS_URL + "/restaurants/{restaurantId}";
-    private static final String READY_URL = ORDERS_URL + "/{orderId}/ready";
-    private static final String DELIVERED_URL = ORDERS_URL + "/{orderId}/delivered";
+    private static final String READY_URL = ORDERS_URL + "/{orderId}/statuses/ready";
+    private static final String DELIVERED_URL = ORDERS_URL + "/{orderId}/statuses/delivered";
     private static final String PIN = OrderDeliveryRequestDtoTestBuilder.PIN;
     private static final String VALID_DELIVERY_JSON = OrderDeliveryRequestDtoTestBuilder.aDeliveryRequest().toJson();
     private static final String INVALID_PIN_MESSAGE = "El PIN ingresado no es válido";
@@ -97,7 +97,7 @@ class OrderRestControllerTest {
             .formatted(OrderStatus.PENDING.getKey(), OrderStatus.READY.getKey());
     private static final String CLIENT_NOT_FOUND_MESSAGE = "El cliente del pedido no existe";
     private static final String NOTIFICATION_NOT_SENT_MESSAGE = "No se pudo enviar el mensaje al cliente";
-    private static final String CANCELLED_URL = ORDERS_URL + "/{orderId}/cancelled";
+    private static final String CANCELLED_URL = ORDERS_URL + "/{orderId}/statuses/cancelled";
     private static final String NOT_ORDER_OWNER_MESSAGE = "No puedes cancelar un pedido que no es tuyo";
     private static final String ORDER_NOT_CANCELLABLE_MESSAGE =
             "Lo sentimos, tu pedido ya está en preparación y no puede cancelarse";

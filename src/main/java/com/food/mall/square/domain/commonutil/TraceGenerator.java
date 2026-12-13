@@ -42,9 +42,8 @@ public class TraceGenerator {
         return aTrace(order, ownerId, endAt);
     }
 
-    // A final status (DELIVERED or CANCELLED) has no outgoing transitions
     private LocalDateTime getEndAt(OrderStatus orderStatus) {
-        return orderStatus.allowedTransitions().isEmpty() ? dateUtil.now() : null;
+        return OrderStatus.READY.equals(orderStatus) ? dateUtil.now() : null;
     }
 
 }

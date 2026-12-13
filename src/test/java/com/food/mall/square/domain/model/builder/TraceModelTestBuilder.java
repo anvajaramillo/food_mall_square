@@ -27,11 +27,11 @@ public class TraceModelTestBuilder {
         return new TraceModelTestBuilder();
     }
 
-    // trace of a delivered order: it has a chef and an end date
-    public static TraceModelTestBuilder aDeliveredTrace() {
+    // trace of a ready order: it has a chef and the end date is set when the order becomes READY
+    public static TraceModelTestBuilder aReadyTrace() {
         return aTrace()
                 .withEmployeeId(4L)
-                .withStatus(OrderStatus.DELIVERED.getKey())
+                .withStatus(OrderStatus.READY.getKey())
                 .withEndAt(END_AT);
     }
 

@@ -66,7 +66,7 @@ public class OrderUseCase implements IOrderServicePort {
         // fails with 404 when the restaurant does not exist
         RestaurantModel restaurant = restaurantService.getRestaurantById(order.getRestaurantId());
         validateDishes(order.getDishes(), restaurant.getId());
-        validateNoOrderInProgress(clientId);
+        validateNoOrderInProgress(restaurant.getId(), clientId);
 
         order.setClientId(clientId);
         order.setStatus(OrderStatus.PENDING);
@@ -78,9 +78,9 @@ public class OrderUseCase implements IOrderServicePort {
         return savedOrder;
     }
 
-    // A client can only have one order that is not in a final status
-    private void validateNoOrderInProgress(Long clientId) {
-        if (orderPersistence.existsOrderInProgressByClientId(clientId)) {
+    // A client can only have one order that is not in a final status in one restaurant
+    private void validateNoOrderInProgress(Long restaurantId, Long clientId) {
+        if (orderPersistence.existsOrderInProgressByRestaurantIdAndClientId(restaurantId, clientId)) {
             throw new OrderInProgressException(ORDER_IN_PROGRESS_MESSAGE);
         }
     }

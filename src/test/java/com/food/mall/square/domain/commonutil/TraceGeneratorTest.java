@@ -87,9 +87,11 @@ class TraceGeneratorTest {
 
     // ---------- End date ----------
 
+    // only READY closes the time measured for the average; the other statuses send no end date
+    // (traceability keeps the first endAt it receives)
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"PENDING", "IN_PREPARATION", "READY"})
-    void sendTraceShouldNotSetEndAtWhileTheOrderIsInProgress(OrderStatus status) {
+    @EnumSource(value = OrderStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+    void sendTraceShouldNotSetEndAtWhenTheOrderIsNotReady(OrderStatus status) {
         givenRestaurantOfTheOrder();
         OrderModel order = anOrderTakenByTheChef(status);
 
@@ -103,21 +105,26 @@ class TraceGeneratorTest {
         verifyNoInteractions(dateUtil);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"DELIVERED", "CANCELLED"})
-    void sendTraceShouldSetEndAtToNowWhenTheOrderReachesAFinalStatus(OrderStatus status) {
+    @Test
+    void sendTraceShouldSetEndAtToNowWhenTheOrderIsReady() {
         givenRestaurantOfTheOrder();
         when(dateUtil.now()).thenReturn(NOW);
-        OrderModel order = anOrderTakenByTheChef(status);
+        OrderModel readyOrder = anOrderTakenByTheChef(OrderStatus.READY);
 
-        traceGenerator.sendTrace(order);
+        traceGenerator.sendTrace(readyOrder);
 
         verify(traceClient).sendTrace(traceCaptor.capture());
-        TraceModel trace = traceCaptor.getValue();
-        assertEquals(status.getKey(), trace.getStatus());
-        assertEquals(NOW, trace.getEndAt());
-        // the creation date of the order is kept as initAt
-        assertEquals(order.getDateTime(), trace.getInitAt());
+        // the creation date of the order is kept as initAt and now is the end date
+        assertThat(traceCaptor.getValue()).usingRecursiveComparison()
+                .isEqualTo(TraceModelTestBuilder.aReadyTrace()
+                        .withOrderId(readyOrder.getId())
+                        .withRestaurantId(restaurant.getId())
+                        .withClientId(readyOrder.getClientId())
+                        .withOwnerId(restaurant.getOwnerId())
+                        .withEmployeeId(CHEF_ID)
+                        .withInitAt(readyOrder.getDateTime())
+                        .withEndAt(NOW)
+                        .build());
     }
 
     // ---------- Errors never reach the caller ----------

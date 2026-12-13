@@ -33,8 +33,8 @@ public class OrderJpaAdapter implements IOrderPersistencePort {
     }
 
     @Override
-    public boolean existsOrderInProgressByClientId(Long clientId) {
-        return orderRepository.existsByClientIdAndStatusIn(clientId, IN_PROGRESS_STATUSES);
+    public boolean existsOrderInProgressByRestaurantIdAndClientId(Long restaurantId, Long clientId) {
+        return orderRepository.existsByRestaurantIdAndClientIdAndStatusIn(restaurantId, clientId, IN_PROGRESS_STATUSES);
     }
 
     @Override
